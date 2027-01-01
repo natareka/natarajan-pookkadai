@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, CheckCircle2, ShieldCheck, Smartphone } from 'lucide-react';
+import { X, CheckCircle2, ShieldCheck, Smartphone, Banknote } from 'lucide-react';
 import api from '../services/api';
 import { SERVICES_CATALOG } from '../data/tamilNaduDistricts';
 
@@ -37,6 +37,7 @@ export default function RazorpayUpiModal({
   onPaid,
 }) {
   const [step, setStep] = useState(startAtConfirm ? 'confirm' : 'input');
+  const [selectedMethod, setSelectedMethod] = useState('RAZORPAY_UPI');
   const [upiApp, setUpiApp] = useState(initialUpiApp || 'PhonePe');
   const [upiPhone, setUpiPhone] = useState(
     String(initialUpiPhone || order?.phone || '').replace(/[^\d]/g, '').slice(-10)
@@ -59,6 +60,21 @@ export default function RazorpayUpiModal({
     setUpiPhone(base);
     setUpiId(upiApp === 'Google Pay (GPay)' ? `${base}@okaxis` : `${base}@ybl`);
     setError('');
+  };
+
+  const handleSwitchToCod = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const { data } = await api.post('/payments/switch-cod', { bookingId: order.bookingId });
+      setConfirmedData({ order: data.order, logs: data.dispatchLogs || [], isCod: true });
+      setStep('confirmed');
+      if (onPaid) onPaid(data.order, data.dispatchLogs || []);
+    } catch (err) {
+      setError(err.response?.data?.error || err.message || 'Could not switch to COD.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleProceedToConfirm = async () => {
@@ -147,9 +163,56 @@ export default function RazorpayUpiModal({
             </div>
           )}
 
-          {/* STEP 1: Select PhonePe / GPay + Validated Phone & UPI ID */}
+          {/* STEP 1: Choose Payment Method (UPI Pay OR Switch to COD!) + Validated Phone & UPI ID */}
           {step === 'input' && (
             <div className="space-y-4">
+              {/* Payment Method Switcher so customer can change between UPI & COD on Re-Pay! */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedMethod('RAZORPAY_UPI')}
+                  className={`p-3 rounded-xl border-2 text-xs font-extrabold flex flex-col items-center gap-1 transition ${
+                    selectedMethod === 'RAZORPAY_UPI'
+                      ? 'bg-rose-950 text-white border-rose-950 shadow'
+                      : 'bg-white text-gray-800 border-amber-200 hover:border-rose-400'
+                  }`}
+                >
+                  <Smartphone className="w-5 h-5" />
+                  <span>UPI Pay (PhonePe / GPay)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedMethod('COD')}
+                  className={`p-3 rounded-xl border-2 text-xs font-extrabold flex flex-col items-center gap-1 transition ${
+                    selectedMethod === 'COD'
+                      ? 'bg-emerald-700 text-white border-emerald-700 shadow'
+                      : 'bg-white text-gray-800 border-amber-200 hover:border-emerald-400'
+                  }`}
+                >
+                  <Banknote className="w-5 h-5" />
+                  <span>Cash on Delivery (COD)</span>
+                </button>
+              </div>
+
+              {selectedMethod === 'COD' ? (
+                <div className="p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-300 space-y-3 text-center">
+                  <div className="font-bold text-sm text-emerald-950">
+                    Switch Booking {order.bookingId} to Cash on Delivery (COD)
+                  </div>
+                  <p className="text-xs text-emerald-800">
+                    Pay <b>₹{amountStr}</b> in cash/UPI when your fresh flowers are delivered. Status will immediately update to <b>Confirmed</b>!
+                  </p>
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={handleSwitchToCod}
+                    className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-lg"
+                  >
+                    {loading ? 'Updating...' : `Confirm COD Booking (₹${amountStr}) →`}
+                  </button>
+                </div>
+              ) : (
+              <>
               <div className="grid grid-cols-2 gap-2.5">
                 {['PhonePe', 'Google Pay (GPay)'].map((app) => (
                   <button
@@ -240,6 +303,8 @@ export default function RazorpayUpiModal({
                     : `Pay ₹${amountStr} via ${upiApp} (Razorpay) →`}
                 </button>
               </div>
+              </>
+              )}
             </div>
           )}
 
@@ -303,7 +368,9 @@ export default function RazorpayUpiModal({
               <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2 text-sm text-gray-800">
                 <div className="flex items-center gap-2 text-emerald-800 font-extrabold">
                   <CheckCircle2 className="w-5 h-5" />
-                  Status: Paid via Razorpay ({confirmedData.order.upiApp || upiApp})
+                  {confirmedData.isCod
+                    ? 'Status: Confirmed (Cash on Delivery - Pay at Delivery)'
+                    : `Status: Paid via Razorpay (${confirmedData.order.upiApp || upiApp})`}
                 </div>
                 <div>
                   <span className="font-bold">Customer:</span> {confirmedData.order.customerName} (+91-{String(confirmedData.order.phone).replace(/[^\d]/g, '').slice(-10)})
@@ -314,10 +381,12 @@ export default function RazorpayUpiModal({
                 <div>
                   <span className="font-bold">Total Amount:</span> <b>₹{amountStr}</b>
                 </div>
-                <div>
-                  <span className="font-bold">Razorpay Payment ID:</span>{' '}
-                  <span className="font-mono text-xs">{confirmedData.order.razorpayPaymentId}</span>
-                </div>
+                {confirmedData.order.razorpayPaymentId && (
+                  <div>
+                    <span className="font-bold">Razorpay Payment ID:</span>{' '}
+                    <span className="font-mono text-xs">{confirmedData.order.razorpayPaymentId}</span>
+                  </div>
+                )}
 
                 {confirmedData.logs.length > 0 && (
                   <div className="pt-3 border-t border-emerald-200">

@@ -248,6 +248,48 @@ router.post('/verify', async (req, res) => {
   }
 });
 
+// POST /api/payments/switch-cod (Allows customer/admin on Pay / Re-Pay to switch unpaid order to COD!)
+router.post('/switch-cod', async (req, res) => {
+  try {
+    const { bookingId } = req.body;
+    if (!bookingId) {
+      return res.status(400).json({ error: 'bookingId is required' });
+    }
+    const order = await Order.findOne({ bookingId });
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+    if (order.paymentStatus === 'Paid') {
+      return res.status(400).json({ error: 'Order is already paid!' });
+    }
+
+    const prevStatus = order.status;
+    order.paymentMethod = 'COD';
+    order.paymentStatus = 'Pending';
+    order.status = 'Confirmed';
+    order.upiApp = '';
+    order.upiId = '';
+    await order.save();
+
+    try {
+      await notifyStatusChange(order, prevStatus);
+    } catch {}
+
+    const dispatchLogs = await NotificationLog.find({ bookingId: order.bookingId })
+      .sort({ createdAt: -1 })
+      .limit(6)
+      .lean();
+
+    res.json({
+      message: 'Switched to Cash on Delivery (COD) and Confirmed!',
+      order,
+      dispatchLogs,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/payments/mark-failed
 router.post('/mark-failed', async (req, res) => {
   try {
