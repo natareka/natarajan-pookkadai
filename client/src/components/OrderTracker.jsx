@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Search, XCircle, Clock, CheckCircle2, Truck, AlertCircle, BellRing, Smartphone } from 'lucide-react';
 import api from '../services/api';
-import { launchRazorpayPayment } from '../services/payment';
+import RazorpayUpiModal from './RazorpayUpiModal';
 import { useLanguage } from '../context/LanguageContext';
 import { SERVICES_CATALOG } from '../data/tamilNaduDistricts';
 
@@ -19,6 +19,7 @@ export default function OrderTracker() {
   const [orders, setOrders] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [payingOrder, setPayingOrder] = useState(null);
 
   const handleSearch = async (e) => {
     if (e) e.preventDefault();
@@ -167,37 +168,11 @@ export default function OrderTracker() {
                     {order.paymentStatus !== 'Paid' &&
                       ['Pending', 'Confirmed'].includes(order.status) && (
                         <button
-                          onClick={async () => {
-                            try {
-                              await launchRazorpayPayment(order.bookingId, {
-                                onSuccess: () => {
-                                  alert('Payment verified successfully! ✅');
-                                  handleSearch();
-                                },
-                                onSimulation: async (simData) => {
-                                  if (
-                                    window.confirm(
-                                      `Razorpay keys not set yet. Simulate UPI/GPay payment of ₹${order.budgetAmount} for ${order.bookingId}?`
-                                    )
-                                  ) {
-                                    await api.post('/payments/verify', {
-                                      bookingId: simData.bookingId,
-                                      razorpay_order_id: simData.razorpayOrderId,
-                                      razorpay_payment_id: `pay_sim_${Date.now()}`,
-                                      simulated: true,
-                                    });
-                                    handleSearch();
-                                  }
-                                },
-                              });
-                            } catch (err) {
-                              alert(err.response?.data?.error || err.message);
-                            }
-                          }}
+                          onClick={() => setPayingOrder(order)}
                           className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow"
                         >
                           <Smartphone className="w-4 h-4" />
-                          {lang === 'ta' ? 'UPI செலுத்துக' : 'Pay Now (UPI)'}
+                          {lang === 'ta' ? 'UPI செலுத்துக' : 'Pay / Re-Pay (UPI)'}
                         </button>
                       )}
                     {['Pending', 'Confirmed'].includes(order.status) && (
@@ -215,6 +190,21 @@ export default function OrderTracker() {
             })
           )}
         </div>
+      )}
+
+      {payingOrder && (
+        <RazorpayUpiModal
+          open={true}
+          order={payingOrder}
+          initialUpiApp={payingOrder.upiApp || 'PhonePe'}
+          initialUpiPhone={payingOrder.phone}
+          initialUpiId={payingOrder.upiId || ''}
+          onPaid={() => handleSearch()}
+          onClose={() => {
+            setPayingOrder(null);
+            handleSearch();
+          }}
+        />
       )}
     </div>
   );

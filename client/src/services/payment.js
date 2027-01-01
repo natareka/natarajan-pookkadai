@@ -62,7 +62,7 @@ export async function launchRazorpayPayment(
               instruments: [{ method: 'upi' }],
             },
             card_fallback: {
-              name: 'Debit / Credit Card (Fallback if UPI not active)',
+              name: 'Debit / Credit Card',
               instruments: [{ method: 'card' }],
             },
           },

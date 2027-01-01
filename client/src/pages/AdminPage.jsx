@@ -17,7 +17,7 @@ import {
   Smartphone,
 } from 'lucide-react';
 import api from '../services/api';
-import { launchRazorpayPayment } from '../services/payment';
+import RazorpayUpiModal from '../components/RazorpayUpiModal';
 import CirclePhotoFrame from '../components/CirclePhotoFrame';
 import { SERVICES_CATALOG } from '../data/tamilNaduDistricts';
 
@@ -64,6 +64,7 @@ export default function AdminPage({ onSettingsUpdate, onDataRefresh }) {
     applicableService: 'all',
   });
   const [busyMsg, setBusyMsg] = useState('');
+  const [payingOrder, setPayingOrder] = useState(null);
 
   const loadAll = useCallback(async () => {
     if (!token) return;
@@ -429,36 +430,9 @@ export default function AdminPage({ onSettingsUpdate, onDataRefresh }) {
                         {o.paymentStatus !== 'Paid' && o.status !== 'Cancelled' && (
                           <button
                             type="button"
-                            onClick={async () => {
-                              try {
-                                await launchRazorpayPayment(o.bookingId, {
-                                  upiPhone: o.phone,
-                                  onSuccess: () => {
-                                    alert(`Payment received for ${o.bookingId}! ✅`);
-                                    loadAll();
-                                  },
-                                  onSimulation: async (simData) => {
-                                    if (
-                                      window.confirm(
-                                        `Razorpay keys not set. Mark ${o.bookingId} (₹${o.budgetAmount}) as Paid via UPI (test)?`
-                                      )
-                                    ) {
-                                      await api.post('/payments/verify', {
-                                        bookingId: simData.bookingId,
-                                        razorpay_order_id: simData.razorpayOrderId,
-                                        razorpay_payment_id: `pay_sim_${Date.now()}`,
-                                        simulated: true,
-                                      });
-                                      loadAll();
-                                    }
-                                  },
-                                });
-                              } catch (err) {
-                                alert(err.response?.data?.error || err.message);
-                              }
-                            }}
+                            onClick={() => setPayingOrder(o)}
                             className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold text-[11px] flex items-center gap-1 shadow-sm whitespace-nowrap"
-                            title="Pay or Re-Pay pending order"
+                            title="Pay or Re-Pay pending order via PhonePe / GPay UPI"
                           >
                             <Smartphone className="w-3 h-3" />
                             Pay / Re-Pay
@@ -766,6 +740,22 @@ export default function AdminPage({ onSettingsUpdate, onDataRefresh }) {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Guna-Tours-Style Validated UPI Pay / Re-Pay Modal */}
+      {payingOrder && (
+        <RazorpayUpiModal
+          open={true}
+          order={payingOrder}
+          initialUpiApp={payingOrder.upiApp || 'PhonePe'}
+          initialUpiPhone={payingOrder.phone}
+          initialUpiId={payingOrder.upiId || ''}
+          onPaid={() => loadAll()}
+          onClose={() => {
+            setPayingOrder(null);
+            loadAll();
+          }}
+        />
       )}
     </div>
   );

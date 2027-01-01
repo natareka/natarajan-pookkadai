@@ -111,6 +111,14 @@ const orderSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    upiApp: {
+      type: String,
+      default: '',
+    },
+    upiId: {
+      type: String,
+      default: '',
+    },
     paidAt: {
       type: Date,
       default: null,

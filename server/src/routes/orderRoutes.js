@@ -53,6 +53,9 @@ router.post('/', async (req, res) => {
     }
 
     const validPaymentMethod = paymentMethod === 'RAZORPAY_UPI' ? 'RAZORPAY_UPI' : 'COD';
+    // COD bookings are immediately Confirmed (cash collected at delivery).
+    // UPI bookings start Pending until payment is finalized via Razorpay/UPI.
+    const initialStatus = validPaymentMethod === 'COD' ? 'Confirmed' : 'Pending';
 
     const basePrice =
       Number(budgetAmount) > 0
@@ -91,13 +94,29 @@ router.post('/', async (req, res) => {
       offerCode: appliedOffer,
       discountApplied,
       notes: (notes || '').trim(),
-      status: 'Pending',
+      status: initialStatus,
       paymentMethod: validPaymentMethod,
       paymentStatus: 'Pending',
+      upiApp: req.body.upiApp || '',
+      upiId: req.body.upiId || '',
     });
 
-    // Fire instant owner & customer SMS/Email alerts (non-blocking error handling)
-    notifyNewBooking(order).catch((e) => console.error('New booking notify error:', e.message));
+    // Fire instant owner & customer alerts (await briefly for COD so UI shows live Dispatch Log!)
+    let dispatchLogs = [];
+    if (validPaymentMethod === 'COD') {
+      try {
+        await notifyNewBooking(order);
+        const NotificationLog = require('../models/NotificationLog');
+        dispatchLogs = await NotificationLog.find({ bookingId: order.bookingId })
+          .sort({ createdAt: -1 })
+          .limit(6)
+          .lean();
+      } catch (e) {
+        console.error('New booking notify error:', e.message);
+      }
+    } else {
+      notifyNewBooking(order).catch((e) => console.error('New booking notify error:', e.message));
+    }
 
     // If customer booked only 1, 2, or 3 days ahead, immediately alert owner too!
     const daysLeft = getDaysUntilEventIST(order.eventDate);
@@ -115,6 +134,7 @@ router.post('/', async (req, res) => {
       message: 'Booking created successfully!',
       order,
       daysUntilEvent: daysLeft,
+      dispatchLogs,
     });
   } catch (err) {
     res.status(400).json({ error: err.message });
