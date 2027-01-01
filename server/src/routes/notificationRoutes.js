@@ -76,34 +76,35 @@ router.post('/test', protectAdmin, async (req, res) => {
     const toEmail = req.body.email || owner.email;
     const toPhone = req.body.phone || owner.phone;
 
-    const emailRes = await sendEmail({
-      to: toEmail,
-      subject: '🌸 Test Alert - Natarajan Pookkadai Automation Working!',
-      text: `Vanakkam ${owner.name}! Your automated Email reminder system for Natarajan Pookkadai is working properly. You will receive 3-day, 2-day & 1-day alerts before every customer event.`,
-      bookingId: 'TEST-ALERT',
-      type: 'manual_test',
-      recipientRole: 'owner',
-    });
-
-    const smsRes = await sendSMS({
-      to: toPhone,
-      message: `TEST ALERT from Natarajan Pookkadai: Your 3-2-1 day automatic SMS reminder system is active!`,
-      bookingId: 'TEST-ALERT',
-      type: 'manual_test',
-      recipientRole: 'owner',
-    });
-
-    const telegramRes = await sendTelegram({
-      message:
-        `🌸 TEST ALERT — நடராஜன் பூக்கடை\n` +
-        `✅ Your FREE Telegram Bot instant alert system is LIVE!\n` +
-        `You will automatically receive alerts for:\n` +
-        `• Every new booking & cancellation\n` +
-        `• Payment confirmations (UPI/GPay/PhonePe)\n` +
-        `• 3 days, 2 days & 1 day before every event!`,
-      bookingId: 'TEST-ALERT',
-      type: 'manual_test',
-    });
+    // Run Email, SMS & Telegram in parallel so a slow/blocked SMTP port never blocks Telegram or SMS!
+    const [emailRes, smsRes, telegramRes] = await Promise.all([
+      sendEmail({
+        to: toEmail,
+        subject: '🌸 Test Alert - Natarajan Pookkadai Automation Working!',
+        text: `Vanakkam ${owner.name}! Your automated Email reminder system for Natarajan Pookkadai is working properly. You will receive 3-day, 2-day & 1-day alerts before every customer event.`,
+        bookingId: 'TEST-ALERT',
+        type: 'manual_test',
+        recipientRole: 'owner',
+      }),
+      sendSMS({
+        to: toPhone,
+        message: `TEST ALERT from Natarajan Pookkadai: Your 3-2-1 day automatic SMS reminder system is active!`,
+        bookingId: 'TEST-ALERT',
+        type: 'manual_test',
+        recipientRole: 'owner',
+      }),
+      sendTelegram({
+        message:
+          `🌸 TEST ALERT — நடராஜன் பூக்கடை\n` +
+          `✅ Your FREE Telegram Bot instant alert system is LIVE!\n` +
+          `You will automatically receive alerts for:\n` +
+          `• Every new booking & cancellation\n` +
+          `• Payment confirmations (UPI/GPay/PhonePe)\n` +
+          `• 3 days, 2 days & 1 day before every event!`,
+        bookingId: 'TEST-ALERT',
+        type: 'manual_test',
+      }),
+    ]);
 
     res.json({
       message: 'Test alerts processed!',

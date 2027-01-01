@@ -124,7 +124,10 @@ export default function AdminPage({ onSettingsUpdate, onDataRefresh }) {
     setBusyMsg('Sending test Email & SMS alert to shop owner...');
     try {
       const { data } = await api.post('/notifications/test', {});
-      setBusyMsg(`Test alerts processed in [${data.mode.toUpperCase()}] mode! Check Notification Log below.`);
+      const tag = (r) => (!r ? 'n/a' : r.mode === 'simulation' ? 'simulated' : r.ok ? 'SENT ✅' : `FAILED (${r.error || 'check key'})`);
+      setBusyMsg(
+        `Email: ${tag(data.emailRes)} | Telegram: ${tag(data.telegramRes)} | SMS: ${tag(data.smsRes)}`
+      );
       loadAll();
     } catch (err) {
       setBusyMsg('Error: ' + (err.response?.data?.error || err.message));
