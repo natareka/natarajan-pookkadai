@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { LanguageProvider } from './context/LanguageContext';
 import api from './services/api';
 import Navbar from './components/Navbar';
@@ -9,7 +9,6 @@ import InstallAppModal from './components/InstallAppModal';
 import FloatingWhatsApp from './components/FloatingWhatsApp';
 import HomePage from './pages/HomePage';
 import BookingPage from './pages/BookingPage';
-import PreBookingPage from './pages/PreBookingPage';
 import AboutPage from './pages/AboutPage';
 import ReviewsPage from './pages/ReviewsPage';
 import AdminPage from './pages/AdminPage';
@@ -98,11 +97,11 @@ function AppShell() {
               />
             }
           />
-          <Route path="/booking" element={<BookingPage onBookService={openBooking} />} />
           <Route
-            path="/pre-booking"
-            element={<PreBookingPage settings={settings} onBookService={openBooking} />}
+            path="/booking"
+            element={<BookingPage settings={settings} onBookService={openBooking} />}
           />
+          <Route path="/pre-booking" element={<Navigate to="/booking" replace />} />
           <Route
             path="/about"
             element={<AboutPage settings={settings} onSettingsUpdate={setSettings} />}

@@ -323,21 +323,41 @@ router.patch('/cancel-by-customer/:bookingId', async (req, res) => {
   }
 });
 
+// Pending queue definition: ONLY unpaid / partial-payment pending cases AND COD cases
+// (excludes Delivered, Cancelled, and fully-paid online UPI orders!)
+const PENDING_CASES_FILTER = {
+  status: { $nin: ['Delivered', 'Cancelled'] },
+  $or: [
+    { paymentStatus: { $in: ['Pending', 'Failed'] } },
+    { paymentMethod: 'COD' },
+  ],
+};
+
 // GET /api/orders (Admin only)
 router.get('/', protectAdmin, async (req, res) => {
   try {
     const { status, search } = req.query;
-    const filter = {};
-    if (status && status !== 'All') filter.status = status;
+    const andConditions = [];
+
+    if (status === 'Pending') {
+      andConditions.push(PENDING_CASES_FILTER);
+    } else if (status && status !== 'All') {
+      andConditions.push({ status });
+    }
+
     if (search) {
       const rx = new RegExp(search.trim(), 'i');
-      filter.$or = [
-        { bookingId: rx },
-        { customerName: rx },
-        { phone: rx },
-        { district: rx },
-      ];
+      andConditions.push({
+        $or: [
+          { bookingId: rx },
+          { customerName: rx },
+          { phone: rx },
+          { district: rx },
+        ],
+      });
     }
+
+    const filter = andConditions.length > 0 ? { $and: andConditions } : {};
 
     const orders = await Order.find(filter).sort({ eventDate: 1, createdAt: -1 });
     const enriched = orders.map((o) => ({
@@ -347,7 +367,7 @@ router.get('/', protectAdmin, async (req, res) => {
 
     const summary = {
       total: await Order.countDocuments(),
-      pending: await Order.countDocuments({ status: 'Pending' }),
+      pending: await Order.countDocuments(PENDING_CASES_FILTER),
       confirmed: await Order.countDocuments({ status: 'Confirmed' }),
       inProgress: await Order.countDocuments({ status: 'In Progress' }),
       delivered: await Order.countDocuments({ status: 'Delivered' }),
