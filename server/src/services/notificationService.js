@@ -253,6 +253,92 @@ async function sendSMS({ to, message, bookingId, orderId, type, recipientRole })
   return { ok: true, mode: 'simulation', channel: 'sms' };
 }
 
+/**
+ * FREE Instant Telegram Bot Alert (₹0 forever, zero DLT registration!)
+ * Supports single Chat ID, Telegram Group ID, or comma-separated Chat IDs.
+ */
+async function sendTelegram({ message, bookingId, orderId, type }) {
+  const token = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  const chatIdsRaw = (process.env.TELEGRAM_CHAT_ID || '').trim();
+
+  if (!token || !chatIdsRaw) {
+    await NotificationLog.create({
+      bookingId: bookingId || 'SYSTEM',
+      orderId,
+      type,
+      channel: 'telegram',
+      recipient: 'owner-telegram',
+      recipientRole: 'owner',
+      subject: 'Telegram Alert (Not Configured)',
+      message,
+      mode: 'simulation',
+      status: 'simulated',
+    });
+    return { ok: true, mode: 'simulation', channel: 'telegram' };
+  }
+
+  const chatIds = chatIdsRaw
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+
+  let anyOk = false;
+  let lastError = '';
+
+  for (const chatId of chatIds) {
+    try {
+      const response = await fetch(
+        `https://api.telegram.org/bot${token}/sendMessage`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: chatId,
+            text: message,
+            disable_web_page_preview: true,
+          }),
+        }
+      );
+      const data = await response.json();
+      if (!response.ok || !data.ok) {
+        throw new Error(data.description || `Telegram HTTP ${response.status}`);
+      }
+      await NotificationLog.create({
+        bookingId: bookingId || 'SYSTEM',
+        orderId,
+        type,
+        channel: 'telegram',
+        recipient: chatId,
+        recipientRole: 'owner',
+        subject: 'Telegram Owner Alert',
+        message,
+        mode: 'live',
+        status: 'sent',
+      });
+      console.log(`✈️ [TELEGRAM SENT] -> ${chatId}`);
+      anyOk = true;
+    } catch (err) {
+      lastError = err.message;
+      await NotificationLog.create({
+        bookingId: bookingId || 'SYSTEM',
+        orderId,
+        type,
+        channel: 'telegram',
+        recipient: chatId,
+        recipientRole: 'owner',
+        subject: 'Telegram Owner Alert',
+        message,
+        mode: 'live',
+        status: 'failed',
+        error: err.message,
+      });
+      console.error(`❌ [TELEGRAM FAILED] -> ${chatId}:`, err.message);
+    }
+  }
+
+  return { ok: anyOk, mode: 'live', channel: 'telegram', error: anyOk ? '' : lastError };
+}
+
 function buildHtmlEmail({ badge, title, lines, highlight }) {
   const rows = lines
     .map(
@@ -326,6 +412,23 @@ async function notifyNewBooking(order) {
     orderId: order._id,
     type: 'new_booking',
     recipientRole: 'owner',
+  });
+
+  await sendTelegram({
+    message:
+      `🌸 NEW ORDER — நடராஜன் பூக்கடை\n` +
+      `━━━━━━━━━━━━━━━━━━\n` +
+      `🆔 Booking ID: ${order.bookingId}\n` +
+      `💐 Service: ${svc.en} (${svc.ta})\n` +
+      `👤 Customer: ${order.customerName}\n` +
+      `📞 Phone: ${order.phone}\n` +
+      `📅 Date: ${dateStr} • ${order.eventTime}\n` +
+      `📍 Venue: ${order.address}, ${order.district}\n` +
+      `💰 Amount: ₹${order.budgetAmount} (${order.paymentMethod === 'RAZORPAY_UPI' ? 'UPI/Razorpay' : 'COD'} • ${order.paymentStatus || 'Pending'})\n` +
+      `⏰ Auto 3, 2 & 1 day reminders scheduled!`,
+    bookingId: order.bookingId,
+    orderId: order._id,
+    type: 'new_booking',
   });
 
   // Also send confirmation to customer
@@ -402,6 +505,20 @@ async function notifyStatusChange(order, previousStatus) {
     recipientRole: 'owner',
   });
 
+  await sendTelegram({
+    message:
+      `${statusEmoji} ORDER UPDATE — நடராஜன் பூக்கடை\n` +
+      `🆔 ${order.bookingId} (${svc.en})\n` +
+      `👤 ${order.customerName} • ${order.phone}\n` +
+      `📅 Event: ${dateStr} • ${order.district}\n` +
+      `📌 Status: ${previousStatus} → ${order.status}\n` +
+      `💳 Payment: ${order.paymentMethod === 'RAZORPAY_UPI' ? 'UPI/Razorpay' : 'COD'} • ${order.paymentStatus || 'Pending'}` +
+      `${order.cancelReason ? `\n❌ Reason: ${order.cancelReason}` : ''}`,
+    bookingId: order.bookingId,
+    orderId: order._id,
+    type,
+  });
+
   if (order.phone) {
     await sendSMS({
       to: order.phone,
@@ -468,7 +585,24 @@ async function sendOwnerDayReminder(order, daysBefore) {
     recipientRole: 'owner',
   });
 
-  return { emailRes, smsRes };
+  const telegramRes = await sendTelegram({
+    message:
+      `⏰ ${daysBefore}-DAY REMINDER — நடராஜன் பூக்கடை\n` +
+      `${urgency}\n` +
+      `━━━━━━━━━━━━━━━━━━\n` +
+      `🆔 Booking ID: ${order.bookingId}\n` +
+      `💐 Service: ${svc.en} (${svc.ta})\n` +
+      `👤 Customer: ${order.customerName} (${order.phone})\n` +
+      `📅 Event: ${dateStr} • ${order.eventTime}\n` +
+      `📍 Venue: ${order.address}, ${order.district}\n` +
+      `💰 Amount: ₹${order.budgetAmount} (${order.paymentStatus || 'Pending'})\n` +
+      `📝 Notes: ${order.notes || 'Standard fresh flowers'}`,
+    bookingId: order.bookingId,
+    orderId: order._id,
+    type,
+  });
+
+  return { emailRes, smsRes, telegramRes };
 }
 
 module.exports = {
@@ -477,6 +611,7 @@ module.exports = {
   getOwnerContact,
   sendEmail,
   sendSMS,
+  sendTelegram,
   notifyNewBooking,
   notifyStatusChange,
   sendOwnerDayReminder,

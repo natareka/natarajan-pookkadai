@@ -438,9 +438,10 @@ export default function AdminPage({ onSettingsUpdate, onDataRefresh }) {
                 3-2-1 Day Automated SMS & Email Engine
               </h2>
               <p className="text-xs text-teal-100">
-                Current Mode: <b className="uppercase">{notifData.config?.mode}</b> | SMS Provider:{' '}
-                <b>{notifData.config?.smsProvider}</b> | Email SMTP:{' '}
-                <b>{notifData.config?.emailConfigured ? 'Configured ✅' : 'Simulation Mode'}</b>
+                Mode: <b className="uppercase">{notifData.config?.mode}</b> | Email SMTP:{' '}
+                <b>{notifData.config?.emailConfigured ? 'Live ✅' : 'Simulation'}</b> | Telegram Bot:{' '}
+                <b>{notifData.config?.telegramConfigured ? 'Live ✅' : 'Not Set'}</b> | SMS:{' '}
+                <b>{notifData.config?.smsProvider}</b>
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -454,7 +455,7 @@ export default function AdminPage({ onSettingsUpdate, onDataRefresh }) {
                 onClick={sendTestAlert}
                 className="px-4 py-2.5 rounded-xl bg-white text-teal-950 font-extrabold text-xs hover:bg-teal-50 shadow flex items-center gap-1.5"
               >
-                <Send className="w-3.5 h-3.5" /> Test Owner Email & SMS
+                <Send className="w-3.5 h-3.5" /> Test Email, SMS & Telegram
               </button>
             </div>
           </div>
@@ -525,9 +526,13 @@ export default function AdminPage({ onSettingsUpdate, onDataRefresh }) {
                     <tr key={l._id}>
                       <td className="p-2.5 font-bold uppercase">
                         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] ${
-                          l.channel === 'email' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'
+                          l.channel === 'email'
+                            ? 'bg-blue-100 text-blue-800'
+                            : l.channel === 'telegram'
+                              ? 'bg-sky-100 text-sky-800'
+                              : 'bg-emerald-100 text-emerald-800'
                         }`}>
-                          {l.channel === 'email' ? <Mail className="w-3 h-3" /> : <MessageSquare className="w-3 h-3" />}
+                          {l.channel === 'email' ? <Mail className="w-3 h-3" /> : l.channel === 'telegram' ? <Send className="w-3 h-3" /> : <MessageSquare className="w-3 h-3" />}
                           {l.channel}
                         </span>
                       </td>

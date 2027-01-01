@@ -3,7 +3,7 @@ const NotificationLog = require('../models/NotificationLog');
 const Order = require('../models/Order');
 const { protectAdmin } = require('../middleware/auth');
 const { runReminderCheck, getDaysUntilEventIST } = require('../services/reminderScheduler');
-const { sendEmail, sendSMS, getOwnerContact } = require('../services/notificationService');
+const { sendEmail, sendSMS, sendTelegram, getOwnerContact } = require('../services/notificationService');
 
 const router = express.Router();
 
@@ -13,6 +13,7 @@ router.get('/status', (req, res) => {
     mode: process.env.NOTIFICATION_MODE || 'simulation',
     smsProvider: process.env.SMS_PROVIDER || 'none',
     emailConfigured: Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASS),
+    telegramConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
     cronSchedule: process.env.REMINDER_CRON || '0 8 * * *',
     timezone: process.env.REMINDER_TIMEZONE || 'Asia/Kolkata',
   });
@@ -49,6 +50,7 @@ router.get('/logs', protectAdmin, async (req, res) => {
         mode: process.env.NOTIFICATION_MODE || 'simulation',
         smsProvider: process.env.SMS_PROVIDER || 'none',
         emailConfigured: Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASS),
+        telegramConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
         cronSchedule: process.env.REMINDER_CRON || '0 8 * * *',
       },
     });
@@ -91,11 +93,24 @@ router.post('/test', protectAdmin, async (req, res) => {
       recipientRole: 'owner',
     });
 
+    const telegramRes = await sendTelegram({
+      message:
+        `🌸 TEST ALERT — நடராஜன் பூக்கடை\n` +
+        `✅ Your FREE Telegram Bot instant alert system is LIVE!\n` +
+        `You will automatically receive alerts for:\n` +
+        `• Every new booking & cancellation\n` +
+        `• Payment confirmations (UPI/GPay/PhonePe)\n` +
+        `• 3 days, 2 days & 1 day before every event!`,
+      bookingId: 'TEST-ALERT',
+      type: 'manual_test',
+    });
+
     res.json({
       message: 'Test alerts processed!',
       mode: process.env.NOTIFICATION_MODE || 'simulation',
       emailRes,
       smsRes,
+      telegramRes,
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
