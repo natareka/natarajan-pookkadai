@@ -27,6 +27,27 @@ app.use(express.urlencoded({ extended: true }));
 // Static uploads (for circular family portraits: Natarajan, RajKumar, TamilDeva)
 app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
 
+// Root status page (so opening the backend URL directly doesn't show "Cannot GET /")
+app.get('/', (req, res) => {
+  res.send(`
+    <!doctype html>
+    <html>
+      <head><title>Natarajan Pookkadai API</title><meta name="viewport" content="width=device-width,initial-scale=1"/></head>
+      <body style="font-family:sans-serif;background:#fffbf2;color:#881337;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px;text-align:center;">
+        <div style="background:#fff;border:3px solid #f59e0b;border-radius:20px;padding:32px;max-width:480px;box-shadow:0 10px 30px rgba(0,0,0,.1);">
+          <h1 style="margin:0 0 8px;">🌸 நடராஜன் பூக்கடை API</h1>
+          <p style="color:#059669;font-weight:700;margin:0 0 12px;">✅ Backend Server is LIVE & Running!</p>
+          <p style="font-size:14px;color:#374151;line-height:1.5;">
+            This URL is your <b>Backend API server</b> (Node.js + MongoDB).<br/>
+            To open the full website &amp; mobile app, open your <b>Frontend Static Site URL</b> (e.g. from Render Static Site / Vercel).
+          </p>
+          <a href="/api/health" style="display:inline-block;margin-top:12px;padding:10px 18px;border-radius:12px;background:#be123c;color:#fff;text-decoration:none;font-weight:700;">Check /api/health</a>
+        </div>
+      </body>
+    </html>
+  `);
+});
+
 // Health check
 app.get('/api/health', (req, res) => {
   res.json({

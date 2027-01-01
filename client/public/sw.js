@@ -1,9 +1,11 @@
-const CACHE_NAME = 'natarajan-pookkadai-v1';
+const CACHE_NAME = 'natarajan-pookkadai-v2';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
   '/manifest.json',
   '/images/logo-shiva-family.jpg',
+  '/images/icon-192.png',
+  '/images/icon-512.png',
   '/images/marriage-decor.jpg',
   '/images/temple-decor.jpg',
   '/images/housewarming-decor.jpg',
