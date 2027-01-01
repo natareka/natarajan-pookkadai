@@ -1,0 +1,483 @@
+const nodemailer = require('nodemailer');
+const NotificationLog = require('../models/NotificationLog');
+const ShopSetting = require('../models/ShopSetting');
+
+const SERVICE_LABELS = {
+  daily_flowers: { en: 'Daily Flowers & Garlands', ta: 'தினசரி பூக்கள் & மாலைகள்' },
+  marriage_decor: { en: 'Marriage Decoration', ta: 'திருமண பூ அலங்காரம்' },
+  temple_festival: { en: 'Temple Festival & Garlands', ta: 'கோவில் திருவிழா அலங்காரம்' },
+  house_warming: { en: 'House Warming (Grihapravesam)', ta: 'கிரகப்பிரவேசம் அலங்காரம்' },
+  first_night: { en: 'First Night Bed Decoration', ta: 'முதல் இரவு பூ அலங்காரம்' },
+  death_funeral: { en: 'Condolence / Funeral Garlands', ta: 'இறுதி அஞ்சலி மாலைகள்' },
+  car_decor: { en: 'Wedding Car Decoration', ta: 'திருமண கார் அலங்காரம்' },
+  special_garlands: { en: 'Special Silk & Rose Garlands', ta: 'சிறப்பு மாலைகள்' },
+};
+
+function getServiceLabel(key) {
+  return SERVICE_LABELS[key] || { en: key, ta: key };
+}
+
+function getTransporter() {
+  const host = process.env.EMAIL_HOST || 'smtp.gmail.com';
+  const port = Number(process.env.EMAIL_PORT || 587);
+  const user = process.env.EMAIL_USER;
+  const pass = process.env.EMAIL_PASS;
+
+  if (!user || !pass) return null;
+
+  return nodemailer.createTransport({
+    host,
+    port,
+    secure: process.env.EMAIL_SECURE === 'true' || port === 465,
+    auth: { user, pass },
+  });
+}
+
+async function getOwnerContact() {
+  try {
+    const settings = await ShopSetting.findOne({ singletonKey: 'main' }).lean();
+    return {
+      email: settings?.ownerEmail || process.env.OWNER_EMAIL || 'owner@natarajanpookkadai.in',
+      phone: settings?.ownerPhone || process.env.OWNER_PHONE || '9876543210',
+      name: settings?.shopNameEn || process.env.OWNER_NAME || 'Natarajan Pookkadai',
+    };
+  } catch {
+    return {
+      email: process.env.OWNER_EMAIL || 'owner@natarajanpookkadai.in',
+      phone: process.env.OWNER_PHONE || '9876543210',
+      name: process.env.OWNER_NAME || 'Natarajan Pookkadai',
+    };
+  }
+}
+
+async function sendEmail({ to, subject, text, html, bookingId, orderId, type, recipientRole }) {
+  const mode = (process.env.NOTIFICATION_MODE || 'simulation').toLowerCase();
+  const transporter = mode === 'live' ? getTransporter() : null;
+
+  if (mode === 'live' && transporter && to) {
+    try {
+      await transporter.sendMail({
+        from: process.env.EMAIL_FROM || process.env.EMAIL_USER,
+        to,
+        subject,
+        text,
+        html: html || `<pre style="font-family:sans-serif;white-space:pre-wrap;">${text}</pre>`,
+      });
+      await NotificationLog.create({
+        bookingId: bookingId || 'SYSTEM',
+        orderId,
+        type,
+        channel: 'email',
+        recipient: to,
+        recipientRole: recipientRole || 'owner',
+        subject,
+        message: text,
+        mode: 'live',
+        status: 'sent',
+      });
+      console.log(`📧 [EMAIL SENT] -> ${to} | ${subject}`);
+      return { ok: true, mode: 'live', channel: 'email' };
+    } catch (err) {
+      await NotificationLog.create({
+        bookingId: bookingId || 'SYSTEM',
+        orderId,
+        type,
+        channel: 'email',
+        recipient: to,
+        recipientRole: recipientRole || 'owner',
+        subject,
+        message: text,
+        mode: 'live',
+        status: 'failed',
+        error: err.message,
+      });
+      console.error(`❌ [EMAIL FAILED] -> ${to}:`, err.message);
+      return { ok: false, mode: 'live', channel: 'email', error: err.message };
+    }
+  }
+
+  // Simulation mode (safe free default before paid/SMTP keys are added)
+  await NotificationLog.create({
+    bookingId: bookingId || 'SYSTEM',
+    orderId,
+    type,
+    channel: 'email',
+    recipient: to || 'owner@natarajanpookkadai.in',
+    recipientRole: recipientRole || 'owner',
+    subject,
+    message: text,
+    mode: 'simulation',
+    status: 'simulated',
+  });
+  console.log(`📧 [EMAIL SIMULATED] -> ${to} | ${subject}`);
+  return { ok: true, mode: 'simulation', channel: 'email' };
+}
+
+async function sendSMS({ to, message, bookingId, orderId, type, recipientRole }) {
+  const mode = (process.env.NOTIFICATION_MODE || 'simulation').toLowerCase();
+  const provider = (process.env.SMS_PROVIDER || 'none').toLowerCase();
+  const cleanPhone = String(to || '').replace(/[^\d+]/g, '');
+
+  if (mode === 'live' && provider === 'fast2sms' && process.env.FAST2SMS_API_KEY) {
+    try {
+      const mobile10 = cleanPhone.replace(/^\+?91/, '').slice(-10);
+      const response = await fetch('https://www.fast2sms.com/dev/bulkV2', {
+        method: 'POST',
+        headers: {
+          authorization: process.env.FAST2SMS_API_KEY,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          route: 'q',
+          message,
+          language: 'english',
+          flash: 0,
+          numbers: mobile10,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || data.return === false) {
+        throw new Error(data.message || `Fast2SMS HTTP ${response.status}`);
+      }
+      await NotificationLog.create({
+        bookingId: bookingId || 'SYSTEM',
+        orderId,
+        type,
+        channel: 'sms',
+        recipient: mobile10,
+        recipientRole: recipientRole || 'owner',
+        subject: 'Fast2SMS Alert',
+        message,
+        mode: 'live',
+        status: 'sent',
+      });
+      console.log(`📱 [SMS SENT via Fast2SMS] -> ${mobile10}`);
+      return { ok: true, mode: 'live', channel: 'sms' };
+    } catch (err) {
+      await NotificationLog.create({
+        bookingId: bookingId || 'SYSTEM',
+        orderId,
+        type,
+        channel: 'sms',
+        recipient: cleanPhone,
+        recipientRole: recipientRole || 'owner',
+        subject: 'Fast2SMS Alert',
+        message,
+        mode: 'live',
+        status: 'failed',
+        error: err.message,
+      });
+      console.error(`❌ [SMS FAILED Fast2SMS] -> ${cleanPhone}:`, err.message);
+      return { ok: false, mode: 'live', channel: 'sms', error: err.message };
+    }
+  }
+
+  if (
+    mode === 'live' &&
+    provider === 'twilio' &&
+    process.env.TWILIO_ACCOUNT_SID &&
+    process.env.TWILIO_AUTH_TOKEN &&
+    process.env.TWILIO_FROM_NUMBER
+  ) {
+    try {
+      const sid = process.env.TWILIO_ACCOUNT_SID;
+      const token = process.env.TWILIO_AUTH_TOKEN;
+      const toFormatted = cleanPhone.startsWith('+') ? cleanPhone : `+91${cleanPhone.slice(-10)}`;
+      const body = new URLSearchParams({
+        To: toFormatted,
+        From: process.env.TWILIO_FROM_NUMBER,
+        Body: message,
+      });
+      const response = await fetch(
+        `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: 'Basic ' + Buffer.from(`${sid}:${token}`).toString('base64'),
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: body.toString(),
+        }
+      );
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || `Twilio HTTP ${response.status}`);
+      }
+      await NotificationLog.create({
+        bookingId: bookingId || 'SYSTEM',
+        orderId,
+        type,
+        channel: 'sms',
+        recipient: toFormatted,
+        recipientRole: recipientRole || 'owner',
+        subject: 'Twilio SMS Alert',
+        message,
+        mode: 'live',
+        status: 'sent',
+      });
+      console.log(`📱 [SMS SENT via Twilio] -> ${toFormatted}`);
+      return { ok: true, mode: 'live', channel: 'sms' };
+    } catch (err) {
+      await NotificationLog.create({
+        bookingId: bookingId || 'SYSTEM',
+        orderId,
+        type,
+        channel: 'sms',
+        recipient: cleanPhone,
+        recipientRole: recipientRole || 'owner',
+        subject: 'Twilio SMS Alert',
+        message,
+        mode: 'live',
+        status: 'failed',
+        error: err.message,
+      });
+      console.error(`❌ [SMS FAILED Twilio] -> ${cleanPhone}:`, err.message);
+      return { ok: false, mode: 'live', channel: 'sms', error: err.message };
+    }
+  }
+
+  // Simulation mode (logs every SMS cleanly for testing!)
+  await NotificationLog.create({
+    bookingId: bookingId || 'SYSTEM',
+    orderId,
+    type,
+    channel: 'sms',
+    recipient: cleanPhone || '9876543210',
+    recipientRole: recipientRole || 'owner',
+    subject: 'SMS Alert (Simulated)',
+    message,
+    mode: 'simulation',
+    status: 'simulated',
+  });
+  console.log(`📱 [SMS SIMULATED] -> ${cleanPhone} | ${message}`);
+  return { ok: true, mode: 'simulation', channel: 'sms' };
+}
+
+function buildHtmlEmail({ badge, title, lines, highlight }) {
+  const rows = lines
+    .map(
+      ([k, v]) =>
+        `<tr><td style="padding:8px 12px;border-bottom:1px solid #f3e8d8;color:#7c2d12;font-weight:600;">${k}</td><td style="padding:8px 12px;border-bottom:1px solid #f3e8d8;color:#1f2937;">${v}</td></tr>`
+    )
+    .join('');
+  return `
+  <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:580px;margin:0 auto;border:2px solid #f59e0b;border-radius:16px;overflow:hidden;background:#fffbf5;">
+    <div style="background:linear-gradient(135deg,#9a031e,#e36414,#f59e0b);color:#fff;padding:20px 24px;text-align:center;">
+      <div style="display:inline-block;background:rgba(255,255,255,0.2);padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:0.5px;">${badge}</div>
+      <h2 style="margin:10px 0 4px;font-size:22px;">நடராஜன் பூக்கடை | Natarajan Pookkadai</h2>
+      <p style="margin:0;font-size:14px;opacity:0.95;">${title}</p>
+    </div>
+    <div style="padding:20px 24px;">
+      ${highlight ? `<div style="background:#fef3c7;border-left:4px solid #d97706;padding:12px 14px;border-radius:8px;margin-bottom:16px;color:#92400e;font-weight:600;">${highlight}</div>` : ''}
+      <table style="width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden;">${rows}</table>
+      <p style="margin-top:18px;font-size:12px;color:#6b7280;text-align:center;">
+        Automated alert from Natarajan Pookkadai (55 Years Legacy • All Over Tamil Nadu)
+      </p>
+    </div>
+  </div>`;
+}
+
+function formatDateReadable(date) {
+  return new Date(date).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata',
+  });
+}
+
+async function notifyNewBooking(order) {
+  const owner = await getOwnerContact();
+  const svc = getServiceLabel(order.serviceType);
+  const dateStr = formatDateReadable(order.eventDate);
+
+  const ownerText = `NEW BOOKING ALERT - Natarajan Pookkadai\nBooking ID: ${order.bookingId}\nService: ${svc.en} (${svc.ta})\nCustomer: ${order.customerName} (${order.phone})\nEvent Date: ${dateStr} at ${order.eventTime}\nLocation: ${order.address}, ${order.district}\nAmount: Rs.${order.budgetAmount}\nAutomatic 3, 2, 1 day reminders scheduled!`;
+
+  await sendEmail({
+    to: owner.email,
+    subject: `🌸 New Booking [${order.bookingId}] - ${svc.en} on ${dateStr}`,
+    text: ownerText,
+    html: buildHtmlEmail({
+      badge: 'NEW ORDER RECEIVED',
+      title: 'புதிய பூ ஆர்டர் முன்பதிவு வந்துள்ளது!',
+      highlight: `Automatic owner alerts are scheduled 3 days, 2 days & 1 day before ${dateStr}.`,
+      lines: [
+        ['Booking ID', order.bookingId],
+        ['Service', `${svc.en} / ${svc.ta}`],
+        ['Customer', `${order.customerName}`],
+        ['Phone', order.phone],
+        ['Event Date & Time', `${dateStr} • ${order.eventTime}`],
+        ['District', order.district],
+        ['Venue Address', order.address],
+        ['Package / Qty', `${order.packageName} (Qty: ${order.quantity})`],
+        ['Estimated Amount', `₹${order.budgetAmount}`],
+      ],
+    }),
+    bookingId: order.bookingId,
+    orderId: order._id,
+    type: 'new_booking',
+    recipientRole: 'owner',
+  });
+
+  await sendSMS({
+    to: owner.phone,
+    message: `Natarajan Pookkadai NEW ORDER ${order.bookingId}: ${svc.en} for ${order.customerName} (${order.phone}) on ${dateStr} ${order.eventTime} at ${order.district}.`,
+    bookingId: order.bookingId,
+    orderId: order._id,
+    type: 'new_booking',
+    recipientRole: 'owner',
+  });
+
+  // Also send confirmation to customer
+  if (order.email) {
+    await sendEmail({
+      to: order.email,
+      subject: `✅ Booking Received [${order.bookingId}] - Natarajan Pookkadai`,
+      text: `Vanakkam ${order.customerName},\nYour booking ${order.bookingId} for ${svc.en} on ${dateStr} (${order.eventTime}) has been received! Status: Pending.\nOur team (RajKumar / TamilDeva) will confirm shortly.\nThank you - Natarajan Pookkadai`,
+      html: buildHtmlEmail({
+        badge: 'BOOKING RECEIVED',
+        title: `வணக்கம் ${order.customerName}! உங்கள் ஆர்டர் பெறப்பட்டது.`,
+        highlight: `Your Booking ID: ${order.bookingId} — Keep this ID to track or cancel your order.`,
+        lines: [
+          ['Service', `${svc.en} / ${svc.ta}`],
+          ['Event Date', `${dateStr} • ${order.eventTime}`],
+          ['District & Venue', `${order.district} - ${order.address}`],
+          ['Status', order.status],
+          ['Shop Contact', owner.phone],
+        ],
+      }),
+      bookingId: order.bookingId,
+      orderId: order._id,
+      type: 'new_booking',
+      recipientRole: 'customer',
+    });
+  }
+
+  await sendSMS({
+    to: order.phone,
+    message: `Vanakkam ${order.customerName}, Natarajan Pookkadai received booking ${order.bookingId} for ${dateStr}. Status: Pending. Call ${owner.phone} for help.`,
+    bookingId: order.bookingId,
+    orderId: order._id,
+    type: 'new_booking',
+    recipientRole: 'customer',
+  });
+}
+
+async function notifyStatusChange(order, previousStatus) {
+  const owner = await getOwnerContact();
+  const svc = getServiceLabel(order.serviceType);
+  const dateStr = formatDateReadable(order.eventDate);
+
+  let type = 'booking_confirmed';
+  if (order.status === 'Cancelled') type = 'booking_cancelled';
+  if (order.status === 'Delivered') type = 'order_delivered';
+
+  const statusEmoji =
+    order.status === 'Confirmed'
+      ? '✅'
+      : order.status === 'Delivered'
+        ? '🌺'
+        : order.status === 'Cancelled'
+          ? '❌'
+          : '⏳';
+
+  const msg = `Natarajan Pookkadai Order ${order.bookingId} (${svc.en}, ${dateStr}) updated: ${previousStatus} -> ${order.status}.${order.cancelReason ? ' Reason: ' + order.cancelReason : ''}`;
+
+  await sendSMS({
+    to: owner.phone,
+    message: msg,
+    bookingId: order.bookingId,
+    orderId: order._id,
+    type,
+    recipientRole: 'owner',
+  });
+
+  await sendEmail({
+    to: owner.email,
+    subject: `${statusEmoji} Order ${order.status} [${order.bookingId}] - ${svc.en}`,
+    text: msg,
+    bookingId: order.bookingId,
+    orderId: order._id,
+    type,
+    recipientRole: 'owner',
+  });
+
+  if (order.phone) {
+    await sendSMS({
+      to: order.phone,
+      message: `Vanakkam ${order.customerName}, your Natarajan Pookkadai order ${order.bookingId} is now ${order.status}. ${order.status === 'Delivered' ? 'Please share a review!' : ''}`,
+      bookingId: order.bookingId,
+      orderId: order._id,
+      type,
+      recipientRole: 'customer',
+    });
+  }
+}
+
+async function sendOwnerDayReminder(order, daysBefore) {
+  const owner = await getOwnerContact();
+  const svc = getServiceLabel(order.serviceType);
+  const dateStr = formatDateReadable(order.eventDate);
+  const type =
+    daysBefore === 3
+      ? 'reminder_3day'
+      : daysBefore === 2
+        ? 'reminder_2day'
+        : 'reminder_1day';
+
+  const urgency =
+    daysBefore === 1
+      ? 'URGENT - TOMORROW! (நாளை நிகழ்ச்சி!)'
+      : daysBefore === 2
+        ? '2 DAYS LEFT (இன்னும் 2 நாட்கள்)'
+        : '3 DAYS ADVANCE ALERT (இன்னும் 3 நாட்கள்)';
+
+  const smsMsg = `REMINDER (${daysBefore} DAY${daysBefore > 1 ? 'S' : ''} LEFT): Natarajan Pookkadai order ${order.bookingId} - ${svc.en} for ${order.customerName} (${order.phone}) on ${dateStr} ${order.eventTime}, ${order.district}. Prepare fresh flowers!`;
+
+  const emailRes = await sendEmail({
+    to: owner.email,
+    subject: `⏰ ${daysBefore}-Day Reminder [${order.bookingId}] - ${svc.en} (${dateStr})`,
+    text: `${urgency}\n\nBooking ID: ${order.bookingId}\nService: ${svc.en} (${svc.ta})\nCustomer: ${order.customerName} (${order.phone})\nEvent Date: ${dateStr} at ${order.eventTime}\nVenue: ${order.address}, ${order.district}\nAmount: Rs.${order.budgetAmount}\nNotes: ${order.notes || 'None'}`,
+    html: buildHtmlEmail({
+      badge: `${daysBefore}-DAY AUTO REMINDER`,
+      title: urgency,
+      highlight: `Prepare fresh flowers, garlands & team for ${order.district} delivery on ${dateStr} at ${order.eventTime}!`,
+      lines: [
+        ['Booking ID', order.bookingId],
+        ['Service', `${svc.en} / ${svc.ta}`],
+        ['Customer', `${order.customerName} (${order.phone})`],
+        ['Event Date & Time', `${dateStr} • ${order.eventTime}`],
+        ['District', order.district],
+        ['Venue Address', order.address],
+        ['Status', order.status],
+        ['Notes', order.notes || 'Standard fresh floral arrangement'],
+      ],
+    }),
+    bookingId: order.bookingId,
+    orderId: order._id,
+    type,
+    recipientRole: 'owner',
+  });
+
+  const smsRes = await sendSMS({
+    to: owner.phone,
+    message: smsMsg,
+    bookingId: order.bookingId,
+    orderId: order._id,
+    type,
+    recipientRole: 'owner',
+  });
+
+  return { emailRes, smsRes };
+}
+
+module.exports = {
+  SERVICE_LABELS,
+  getServiceLabel,
+  getOwnerContact,
+  sendEmail,
+  sendSMS,
+  notifyNewBooking,
+  notifyStatusChange,
+  sendOwnerDayReminder,
+};

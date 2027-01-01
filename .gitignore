@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+server/node_modules/
+client/node_modules/
+mobile/node_modules/
+
+# Environment variables & secrets (NEVER commit these!)
+.env
+server/.env
+client/.env
+.env.local
+.env.*.local
+
+# Production build outputs
+client/dist/
+dist/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Local uploaded images (optional: keep folder with .gitkeep)
+server/uploads/*
+!server/uploads/.gitkeep

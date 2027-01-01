@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "நடராஜன் பூக்கடை",
+    "slug": "natarajan-pookkadai",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#881337"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "in.natarajanpookkadai.app"
+    },
+    "android": {
+      "package": "in.natarajanpookkadai.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#881337"
+      }
+    },
+    "extra": {
+      "webAppUrl": "http://localhost:5173"
+    }
+  }
+}

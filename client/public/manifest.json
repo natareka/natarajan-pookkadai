@@ -1,0 +1,27 @@
+{
+  "name": "நடராஜன் பூக்கடை - Natarajan Pookkadai",
+  "short_name": "நடராஜன் பூக்கடை",
+  "description": "55 Years Legacy Fresh Flowers & Decorations for Marriage, Temple, House Warming, First Night, Funeral & Daily Orders across Tamil Nadu.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#fffbf2",
+  "theme_color": "#9a031e",
+  "icons": [
+    {
+      "src": "/images/icon-192.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/images/icon-512.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["shopping", "lifestyle", "business"],
+  "lang": "ta-IN"
+}
