@@ -11,7 +11,6 @@ import {
   Info,
   Star,
   Home,
-  Clock,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -26,18 +25,9 @@ export default function Navbar({ onOpenInstall }) {
     { to: '/about', label: t.nav.about, icon: Info },
     { to: '/reviews', label: t.nav.reviews, icon: Star },
     { to: '/admin', label: t.nav.admin, icon: ShieldCheck },
-    { to: '/admin?status=Pending', label: t.nav.pending, icon: Clock },
   ];
 
-  const isActive = (path) => {
-    if (path === '/admin?status=Pending') {
-      return location.pathname === '/admin' && location.search.includes('Pending');
-    }
-    if (path === '/admin') {
-      return location.pathname === '/admin' && !location.search.includes('Pending');
-    }
-    return location.pathname === path;
-  };
+  const isActive = (path) => location.pathname === path;
 
   return (
     <header className="sticky top-0 z-50 festive-gradient text-white shadow-xl border-b-4 border-amber-300">
