@@ -12,6 +12,7 @@ import {
   Star,
   Home,
   Clock,
+  ClipboardList,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -23,6 +24,7 @@ export default function Navbar({ onOpenInstall }) {
   const links = [
     { to: '/', label: t.nav.home, icon: Home },
     { to: '/booking', label: t.nav.booking, icon: CalendarHeart },
+    { to: '/pre-booking', label: t.nav.preBooking, icon: ClipboardList },
     { to: '/about', label: t.nav.about, icon: Info },
     { to: '/reviews', label: t.nav.reviews, icon: Star },
     { to: '/admin', label: t.nav.admin, icon: ShieldCheck },

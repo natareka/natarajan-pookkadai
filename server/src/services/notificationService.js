@@ -588,10 +588,12 @@ async function notifyNewBooking(order) {
   });
 }
 
-async function notifyStatusChange(order, previousStatus) {
+async function notifyStatusChange(order, previousStatus, options = {}) {
   const owner = await getOwnerContact();
   const svc = getServiceLabel(order.serviceType);
   const dateStr = formatDateReadable(order.eventDate);
+  const eventLabel = options.eventLabel || `Order ${order.status}`;
+  const payLabel = `${order.paymentMethod === 'RAZORPAY_UPI' ? 'UPI / Razorpay' : 'COD'} • ${order.paymentStatus || 'Pending'}`;
 
   let type = 'booking_confirmed';
   if (order.status === 'Cancelled') type = 'booking_cancelled';
@@ -606,51 +608,114 @@ async function notifyStatusChange(order, previousStatus) {
           ? '❌'
           : '⏳';
 
-  const msg = `Natarajan Pookkadai Order ${order.bookingId} (${svc.en}, ${dateStr}) updated: ${previousStatus} -> ${order.status}.${order.cancelReason ? ' Reason: ' + order.cancelReason : ''}`;
+  const ownerMsg =
+    `Natarajan Pookkadai [${eventLabel}] ${order.bookingId} (${svc.en}, ${dateStr} ${order.eventTime}) | ` +
+    `Customer: ${order.customerName} (${order.phone}) | Status: ${previousStatus} -> ${order.status} | ` +
+    `Payment: ${payLabel} | Amount: Rs.${order.budgetAmount}` +
+    `${order.cancelReason ? ' | Reason: ' + order.cancelReason : ''}`;
 
-  await sendSMS({
-    to: owner.phone,
-    message: msg,
-    bookingId: order.bookingId,
-    orderId: order._id,
-    type,
-    recipientRole: 'owner',
-  });
+  const customerMsg =
+    `Vanakkam ${order.customerName}, Natarajan Pookkadai update for ${order.bookingId} (${svc.en}, ${dateStr}): ` +
+    `${eventLabel}. Status: ${order.status}. Payment: ${payLabel}. ` +
+    `${order.status === 'Delivered' ? 'Thank you! Please share a review.' : `Call ${owner.phone} for help.`}`;
 
-  await sendEmail({
-    to: owner.email,
-    subject: `${statusEmoji} Order ${order.status} [${order.bookingId}] - ${svc.en}`,
-    text: msg,
-    bookingId: order.bookingId,
-    orderId: order._id,
-    type,
-    recipientRole: 'owner',
-  });
+  const emailLines = [
+    ['Booking ID', order.bookingId],
+    ['Update', eventLabel],
+    ['Service', `${svc.en} / ${svc.ta}`],
+    ['Customer', `${order.customerName} (${order.phone})`],
+    ['Event Date & Time', `${dateStr} • ${order.eventTime}`],
+    ['District & Venue', `${order.district} - ${order.address}`],
+    ['Order Status', `${previousStatus} → ${order.status}`],
+    ['Payment', `${payLabel} (₹${order.budgetAmount})`],
+    ...(order.razorpayPaymentId ? [['Payment Ref', order.razorpayPaymentId]] : []),
+    ...(order.cancelReason ? [['Cancel Reason', order.cancelReason]] : []),
+  ];
 
-  await sendTelegram({
-    message:
-      `${statusEmoji} ORDER UPDATE — நடராஜன் பூக்கடை\n` +
-      `🆔 ${order.bookingId} (${svc.en})\n` +
-      `👤 ${order.customerName} • ${order.phone}\n` +
-      `📅 Event: ${dateStr} • ${order.district}\n` +
-      `📌 Status: ${previousStatus} → ${order.status}\n` +
-      `💳 Payment: ${order.paymentMethod === 'RAZORPAY_UPI' ? 'UPI/Razorpay' : 'COD'} • ${order.paymentStatus || 'Pending'}` +
-      `${order.cancelReason ? `\n❌ Reason: ${order.cancelReason}` : ''}`,
-    bookingId: order.bookingId,
-    orderId: order._id,
-    type,
-  });
-
-  if (order.phone) {
-    await sendSMS({
-      to: order.phone,
-      message: `Vanakkam ${order.customerName}, your Natarajan Pookkadai order ${order.bookingId} is now ${order.status}. ${order.status === 'Delivered' ? 'Please share a review!' : ''}`,
+  const tasks = [
+    // Owner SMS
+    sendSMS({
+      to: owner.phone,
+      message: ownerMsg,
       bookingId: order.bookingId,
       orderId: order._id,
       type,
-      recipientRole: 'customer',
-    });
+      recipientRole: 'owner',
+    }),
+    // Owner Email
+    sendEmail({
+      to: owner.email,
+      subject: `${statusEmoji} ${eventLabel} [${order.bookingId}] - ${svc.en}`,
+      text: ownerMsg,
+      html: buildHtmlEmail({
+        badge: eventLabel.toUpperCase(),
+        title: `ஆர்டர் நிலை புதுப்பிப்பு (${order.status})`,
+        highlight: `Customer: ${order.customerName} (${order.phone}) • Payment: ${payLabel}`,
+        lines: emailLines,
+      }),
+      bookingId: order.bookingId,
+      orderId: order._id,
+      type,
+      recipientRole: 'owner',
+    }),
+    // Owner Telegram
+    sendTelegram({
+      message:
+        `${statusEmoji} ${eventLabel.toUpperCase()} — நடராஜன் பூக்கடை\n` +
+        `🆔 ${order.bookingId} (${svc.en})\n` +
+        `👤 ${order.customerName} • ${order.phone}\n` +
+        `📅 Event: ${dateStr} ${order.eventTime} • ${order.district}\n` +
+        `📌 Status: ${previousStatus} → ${order.status}\n` +
+        `💳 Payment: ${payLabel} (₹${order.budgetAmount})` +
+        `${order.razorpayPaymentId ? `\n🔖 Ref: ${order.razorpayPaymentId}` : ''}` +
+        `${order.cancelReason ? `\n❌ Reason: ${order.cancelReason}` : ''}`,
+      bookingId: order.bookingId,
+      orderId: order._id,
+      type,
+    }),
+  ];
+
+  // Customer SMS
+  if (order.phone) {
+    tasks.push(
+      sendSMS({
+        to: order.phone,
+        message: customerMsg,
+        bookingId: order.bookingId,
+        orderId: order._id,
+        type,
+        recipientRole: 'customer',
+      })
+    );
   }
+
+  // Customer Email (now sent for Re-Pay, Confirm, Cancel, AND Delivered!)
+  if (order.email) {
+    tasks.push(
+      sendEmail({
+        to: order.email,
+        subject: `${statusEmoji} ${eventLabel} [${order.bookingId}] - Natarajan Pookkadai`,
+        text: customerMsg,
+        html: buildHtmlEmail({
+          badge: eventLabel.toUpperCase(),
+          title: `வணக்கம் ${order.customerName}! ${eventLabel}`,
+          highlight:
+            order.status === 'Delivered'
+              ? 'உங்கள் பூக்கள் வெற்றிகரமாக வழங்கப்பட்டது! தயவுசெய்து மதிப்புரை பகிரவும். 🙏'
+              : order.status === 'Cancelled'
+                ? `உங்கள் ஆர்டர் ரத்து செய்யப்பட்டது. உதவிக்கு: ${owner.phone}`
+                : `Status: ${order.status} • Payment: ${payLabel}`,
+          lines: emailLines,
+        }),
+        bookingId: order.bookingId,
+        orderId: order._id,
+        type,
+        recipientRole: 'customer',
+      })
+    );
+  }
+
+  await Promise.all(tasks);
 }
 
 async function sendOwnerDayReminder(order, daysBefore) {

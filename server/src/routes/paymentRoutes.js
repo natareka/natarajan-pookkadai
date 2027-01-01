@@ -173,9 +173,11 @@ router.post('/verify', async (req, res) => {
       order.status = 'Confirmed';
       await order.save();
 
-      // Dispatch alerts and return live logs to display in confirmation screen!
+      // ALWAYS dispatch owner + customer Email, SMS & Telegram on Payment / Re-Pay!
       try {
-        await notifyStatusChange(order, prevStatus);
+        await notifyStatusChange(order, prevStatus, {
+          eventLabel: 'Payment / Re-Pay Completed',
+        });
       } catch (e) {
         console.error('Payment notify error:', e.message);
       }
@@ -228,7 +230,9 @@ router.post('/verify', async (req, res) => {
     await order.save();
 
     try {
-      await notifyStatusChange(order, prevStatus);
+      await notifyStatusChange(order, prevStatus, {
+        eventLabel: 'Switched to COD & Confirmed',
+      });
     } catch {}
 
     const dispatchLogs = await NotificationLog.find({ bookingId: order.bookingId })
@@ -272,7 +276,9 @@ router.post('/switch-cod', async (req, res) => {
     await order.save();
 
     try {
-      await notifyStatusChange(order, prevStatus);
+      await notifyStatusChange(order, prevStatus, {
+        eventLabel: 'Switched to COD & Confirmed',
+      });
     } catch {}
 
     const dispatchLogs = await NotificationLog.find({ bookingId: order.bookingId })

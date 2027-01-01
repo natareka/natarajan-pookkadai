@@ -9,6 +9,7 @@ import InstallAppModal from './components/InstallAppModal';
 import FloatingWhatsApp from './components/FloatingWhatsApp';
 import HomePage from './pages/HomePage';
 import BookingPage from './pages/BookingPage';
+import PreBookingPage from './pages/PreBookingPage';
 import AboutPage from './pages/AboutPage';
 import ReviewsPage from './pages/ReviewsPage';
 import AdminPage from './pages/AdminPage';
@@ -98,6 +99,10 @@ function AppShell() {
             }
           />
           <Route path="/booking" element={<BookingPage onBookService={openBooking} />} />
+          <Route
+            path="/pre-booking"
+            element={<PreBookingPage settings={settings} onBookService={openBooking} />}
+          />
           <Route
             path="/about"
             element={<AboutPage settings={settings} onSettingsUpdate={setSettings} />}

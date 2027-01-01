@@ -112,6 +112,10 @@ export default function BookingModal({
         budgetAmount: baseEstimate,
       });
       const order = data.order;
+      // Save last phone so Pre-Booking page auto-loads customer's orders
+      if (order?.phone) {
+        localStorage.setItem('np_last_phone', order.phone);
+      }
 
       // Cash on Delivery is IMMEDIATELY Confirmed!
       if (form.paymentMethod === 'COD') {
@@ -565,6 +569,34 @@ export default function BookingModal({
                         </div>
                       </div>
                     </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Cancellation Policy Alert Banner (Pre-Booking 2-day + 50% vs Daily 1-hour!) */}
+              <div className="p-3.5 rounded-2xl bg-amber-50 border-2 border-amber-400 text-xs text-amber-950 leading-relaxed flex items-start gap-2.5">
+                <BellRing className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                {form.serviceType === 'daily_flowers' ? (
+                  <div>
+                    <b className="text-rose-800">
+                      {lang === 'ta'
+                        ? 'தினசரி ஆர்டர் ரத்து விதி:'
+                        : 'Daily / Regular Order Cancellation Policy:'}
+                    </b>{' '}
+                    {lang === 'ta'
+                      ? 'டெலிவரிக்கு 1 மணி நேரம் முன்பு வரை எப்போது வேண்டுமானாலும் ஆன்லைனில் ரத்து செய்யலாம். அதன் பிறகு ரத்து பட்டன் நிறுத்தப்படும்.'
+                      : 'You can cancel this daily/regular order anytime online until 1 hour before delivery.'}
+                  </div>
+                ) : (
+                  <div>
+                    <b className="text-rose-800">
+                      {lang === 'ta'
+                        ? 'முக்கிய அறிவிப்பு — முன்பதிவு ரத்து விதி:'
+                        : 'Important — Pre-Booking Cancellation Alert:'}
+                    </b>{' '}
+                    {lang === 'ta'
+                      ? 'இந்த ஆர்டரை டெலிவரி தேதிக்கு 2 நாட்கள் முன்பு வரை மட்டுமே ஆன்லைனில் ரத்து செய்யலாம்; அதன் பிறகு ரத்து பட்டன் நிறுத்தப்படும். 2 நாட்களுக்குள் தொலைபேசி மூலம் உரிமையாளரை தொடர்பு கொண்டு ரத்து செய்தால், பூ தயாரிப்பு செலவுக்காக பாதி தொகை (50%) மட்டுமே திருப்பித் தரப்படும்.'
+                      : 'You can cancel this pre-booking order online until 2 days before your booked delivery date — after that, the Cancel button will be disabled. If you call the shop owner to cancel within 2 days, only 50% (half money) can be refunded to compensate for flower preparation loss.'}
                   </div>
                 )}
               </div>

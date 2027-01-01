@@ -5,6 +5,7 @@ export const translations = {
     nav: {
       home: 'முகப்பு',
       booking: 'முன்பதிவு & டிராக்',
+      preBooking: 'முன்பதிவுகள்',
       about: 'எங்களை பற்றி',
       reviews: 'மதிப்புரைகள்',
       admin: 'நிர்வாகம்',
@@ -83,6 +84,7 @@ export const translations = {
     nav: {
       home: 'Home',
       booking: 'Book & Track',
+      preBooking: 'Pre-Booking',
       about: 'About Us',
       reviews: 'Reviews',
       admin: 'Admin',
