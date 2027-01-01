@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Search, XCircle, Clock, CheckCircle2, Truck, AlertCircle, BellRing } from 'lucide-react';
+import { Search, XCircle, Clock, CheckCircle2, Truck, AlertCircle, BellRing, Smartphone } from 'lucide-react';
 import api from '../services/api';
+import { launchRazorpayPayment } from '../services/payment';
 import { useLanguage } from '../context/LanguageContext';
 import { SERVICES_CATALOG } from '../data/tamilNaduDistricts';
 
@@ -134,6 +135,27 @@ export default function OrderTracker() {
                       <b>{new Date(order.eventDate).toLocaleDateString('en-IN')}</b> ({order.eventTime}) | Amount:{' '}
                       <b>₹{order.budgetAmount}</b>
                     </div>
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white border border-gray-300 text-gray-700">
+                        {order.paymentMethod === 'RAZORPAY_UPI' ? 'UPI / Razorpay' : 'COD'}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          order.paymentStatus === 'Paid'
+                            ? 'bg-emerald-600 text-white'
+                            : order.paymentStatus === 'Failed'
+                              ? 'bg-rose-600 text-white'
+                              : 'bg-amber-200 text-amber-900'
+                        }`}
+                      >
+                        Payment: {order.paymentStatus || 'Pending'}
+                      </span>
+                      {order.razorpayPaymentId && (
+                        <span className="text-[10px] text-gray-500 font-mono">
+                          Ref: {order.razorpayPaymentId}
+                        </span>
+                      )}
+                    </div>
                     {order.cancelReason && (
                       <div className="text-xs text-rose-700 font-semibold">
                         Reason: {order.cancelReason}
@@ -141,15 +163,53 @@ export default function OrderTracker() {
                     )}
                   </div>
 
-                  {['Pending', 'Confirmed'].includes(order.status) && (
-                    <button
-                      onClick={() => handleCancel(order)}
-                      className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center gap-1.5 self-start md:self-center shadow"
-                    >
-                      <XCircle className="w-4 h-4" />
-                      {t.track.cancelBtn}
-                    </button>
-                  )}
+                  <div className="flex flex-wrap gap-2 self-start md:self-center">
+                    {order.paymentStatus !== 'Paid' &&
+                      ['Pending', 'Confirmed'].includes(order.status) && (
+                        <button
+                          onClick={async () => {
+                            try {
+                              await launchRazorpayPayment(order.bookingId, {
+                                onSuccess: () => {
+                                  alert('Payment verified successfully! ✅');
+                                  handleSearch();
+                                },
+                                onSimulation: async (simData) => {
+                                  if (
+                                    window.confirm(
+                                      `Razorpay keys not set yet. Simulate UPI/GPay payment of ₹${order.budgetAmount} for ${order.bookingId}?`
+                                    )
+                                  ) {
+                                    await api.post('/payments/verify', {
+                                      bookingId: simData.bookingId,
+                                      razorpay_order_id: simData.razorpayOrderId,
+                                      razorpay_payment_id: `pay_sim_${Date.now()}`,
+                                      simulated: true,
+                                    });
+                                    handleSearch();
+                                  }
+                                },
+                              });
+                            } catch (err) {
+                              alert(err.response?.data?.error || err.message);
+                            }
+                          }}
+                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow"
+                        >
+                          <Smartphone className="w-4 h-4" />
+                          {lang === 'ta' ? 'UPI செலுத்துக' : 'Pay Now (UPI)'}
+                        </button>
+                      )}
+                    {['Pending', 'Confirmed'].includes(order.status) && (
+                      <button
+                        onClick={() => handleCancel(order)}
+                        className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow"
+                      >
+                        <XCircle className="w-4 h-4" />
+                        {t.track.cancelBtn}
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })

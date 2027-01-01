@@ -333,7 +333,7 @@ export default function AdminPage({ onSettingsUpdate, onDataRefresh }) {
                   <th className="p-3">Service & District</th>
                   <th className="p-3">Event Date</th>
                   <th className="p-3">3-2-1 Alerts</th>
-                  <th className="p-3">Amount</th>
+                  <th className="p-3">Amount & Payment</th>
                   <th className="p-3">Status</th>
                   <th className="p-3">Actions</th>
                 </tr>
@@ -374,7 +374,25 @@ export default function AdminPage({ onSettingsUpdate, onDataRefresh }) {
                         ))}
                       </div>
                     </td>
-                    <td className="p-3 font-extrabold">₹{o.budgetAmount}</td>
+                    <td className="p-3">
+                      <div className="font-extrabold">₹{o.budgetAmount}</div>
+                      <div className="flex flex-wrap gap-1 mt-0.5">
+                        <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 text-[10px] font-bold">
+                          {o.paymentMethod === 'RAZORPAY_UPI' ? 'UPI' : 'COD'}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
+                            o.paymentStatus === 'Paid'
+                              ? 'bg-emerald-600 text-white'
+                              : o.paymentStatus === 'Failed'
+                                ? 'bg-rose-600 text-white'
+                                : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {o.paymentStatus || 'Pending'}
+                        </span>
+                      </div>
+                    </td>
                     <td className="p-3">
                       <select
                         value={o.status}

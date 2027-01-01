@@ -45,11 +45,14 @@ router.post('/', async (req, res) => {
       budgetAmount,
       offerCode,
       notes,
+      paymentMethod = 'COD',
     } = req.body;
 
     if (!customerName || !phone || !serviceType || !eventDate || !district || !address) {
       return res.status(400).json({ error: 'Please fill all required booking fields.' });
     }
+
+    const validPaymentMethod = paymentMethod === 'RAZORPAY_UPI' ? 'RAZORPAY_UPI' : 'COD';
 
     const basePrice =
       Number(budgetAmount) > 0
@@ -89,6 +92,8 @@ router.post('/', async (req, res) => {
       discountApplied,
       notes: (notes || '').trim(),
       status: 'Pending',
+      paymentMethod: validPaymentMethod,
+      paymentStatus: 'Pending',
     });
 
     // Fire instant owner & customer SMS/Email alerts (non-blocking error handling)

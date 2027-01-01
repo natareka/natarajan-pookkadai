@@ -92,6 +92,29 @@ const orderSchema = new mongoose.Schema(
       default: 'Pending',
       index: true,
     },
+    paymentMethod: {
+      type: String,
+      enum: ['RAZORPAY_UPI', 'COD'],
+      default: 'COD',
+    },
+    paymentStatus: {
+      type: String,
+      enum: ['Pending', 'Paid', 'Failed', 'Refunded'],
+      default: 'Pending',
+      index: true,
+    },
+    razorpayOrderId: {
+      type: String,
+      default: '',
+    },
+    razorpayPaymentId: {
+      type: String,
+      default: '',
+    },
+    paidAt: {
+      type: Date,
+      default: null,
+    },
     cancelReason: {
       type: String,
       default: '',
