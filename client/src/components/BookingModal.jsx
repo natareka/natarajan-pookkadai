@@ -445,10 +445,12 @@ export default function BookingModal({
                     </div>
                     <div>
                       <div className="font-extrabold text-sm text-rose-950">
-                        {lang === 'ta' ? 'UPI / ஆன்லைன் (Razorpay)' : 'UPI / Online (Razorpay)'}
+                        {lang === 'ta' ? 'UPI (GPay / PhonePe)' : 'UPI (GPay / PhonePe)'}
                       </div>
                       <div className="text-[11px] text-gray-600 mt-0.5">
-                        GPay • PhonePe • Paytm • Cards
+                        {lang === 'ta'
+                          ? 'Google Pay / PhonePe மூலம் உடனடி பணம்'
+                          : 'Instant payment via Google Pay or PhonePe'}
                       </div>
                       <div className="flex flex-wrap gap-1 mt-1.5">
                         <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-bold">
@@ -456,9 +458,6 @@ export default function BookingModal({
                         </span>
                         <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 text-[10px] font-bold">
                           PhonePe
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold">
-                          UPI
                         </span>
                       </div>
                     </div>

@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   ShieldCheck,
   LogOut,
@@ -21,6 +22,7 @@ import { SERVICES_CATALOG } from '../data/tamilNaduDistricts';
 const STATUS_OPTIONS = ['Pending', 'Confirmed', 'In Progress', 'Delivered', 'Cancelled'];
 
 export default function AdminPage({ onSettingsUpdate, onDataRefresh }) {
+  const location = useLocation();
   const [token, setToken] = useState(() => localStorage.getItem('np_admin_token') || '');
   const [loginForm, setLoginForm] = useState({ username: 'admin', password: '' });
   const [loginError, setLoginError] = useState('');
@@ -28,8 +30,23 @@ export default function AdminPage({ onSettingsUpdate, onDataRefresh }) {
 
   const [orders, setOrders] = useState([]);
   const [summary, setSummary] = useState({});
-  const [statusFilter, setStatusFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState(() => {
+    const sp = new URLSearchParams(window.location.search);
+    return sp.get('status') || 'All';
+  });
   const [search, setSearch] = useState('');
+
+  // Sync status filter when clicking Navbar "Pending" or "Admin"
+  useEffect(() => {
+    const sp = new URLSearchParams(location.search);
+    const st = sp.get('status');
+    if (st && STATUS_OPTIONS.includes(st)) {
+      setTab('orders');
+      setStatusFilter(st);
+    } else if (location.pathname === '/admin' && !st) {
+      setStatusFilter('All');
+    }
+  }, [location.pathname, location.search]);
 
   const [notifData, setNotifData] = useState({ logs: [], upcoming: [], config: {} });
   const [reviews, setReviews] = useState([]);
@@ -549,7 +566,14 @@ export default function AdminPage({ onSettingsUpdate, onDataRefresh }) {
                           {l.status}
                         </span>
                       </td>
-                      <td className="p-2.5 max-w-xs truncate" title={l.message}>{l.message}</td>
+                      <td className="p-2.5 max-w-xs">
+                        <div className="truncate" title={l.message}>{l.message}</div>
+                        {l.error && (
+                          <div className="text-[10px] text-rose-700 font-bold mt-0.5 break-words">
+                            Error: {l.error}
+                          </div>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

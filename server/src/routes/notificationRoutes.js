@@ -12,7 +12,11 @@ router.get('/status', (req, res) => {
   res.json({
     mode: process.env.NOTIFICATION_MODE || 'simulation',
     smsProvider: process.env.SMS_PROVIDER || 'none',
-    emailConfigured: Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASS),
+    emailConfigured: Boolean(
+      process.env.BREVO_API_KEY ||
+        process.env.RESEND_API_KEY ||
+        (process.env.EMAIL_USER && process.env.EMAIL_PASS)
+    ),
     telegramConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
     cronSchedule: process.env.REMINDER_CRON || '0 8 * * *',
     timezone: process.env.REMINDER_TIMEZONE || 'Asia/Kolkata',
@@ -49,7 +53,11 @@ router.get('/logs', protectAdmin, async (req, res) => {
       config: {
         mode: process.env.NOTIFICATION_MODE || 'simulation',
         smsProvider: process.env.SMS_PROVIDER || 'none',
-        emailConfigured: Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASS),
+        emailConfigured: Boolean(
+      process.env.BREVO_API_KEY ||
+        process.env.RESEND_API_KEY ||
+        (process.env.EMAIL_USER && process.env.EMAIL_PASS)
+    ),
         telegramConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
         cronSchedule: process.env.REMINDER_CRON || '0 8 * * *',
       },

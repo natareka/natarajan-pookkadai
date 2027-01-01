@@ -8,6 +8,7 @@ export const translations = {
       about: 'எங்களை பற்றி',
       reviews: 'மதிப்புரைகள்',
       admin: 'நிர்வாகம்',
+      pending: 'நிலுவை',
       installApp: 'ஆப் பதிவிறக்கம்',
     },
     hero: {
@@ -85,6 +86,7 @@ export const translations = {
       about: 'About Us',
       reviews: 'Reviews',
       admin: 'Admin',
+      pending: 'Pending',
       installApp: 'Install App',
     },
     hero: {

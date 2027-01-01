@@ -1,9 +1,9 @@
 import api from './api';
 
 /**
- * Initiates Razorpay UPI (PhonePe, GPay, Paytm, BHIM, Cards, NetBanking) Checkout.
- * If Razorpay keys are not yet added on the server, gracefully supports Simulation/Test mode
- * so you can verify the complete end-to-end payment flow safely.
+ * Initiates Razorpay Checkout strictly for UPI (Google Pay / PhonePe / UPI only).
+ * NetBanking, Cards, Wallets & PayLater are disabled as requested.
+ * Note: UPI must be enabled inside Razorpay Dashboard -> Account & Settings -> Payment Methods -> UPI.
  */
 export async function launchRazorpayPayment(bookingId, { onSuccess, onCancel, onSimulation }) {
   const { data: orderData } = await api.post('/payments/create-razorpay-order', { bookingId });
@@ -24,7 +24,7 @@ export async function launchRazorpayPayment(bookingId, { onSuccess, onCancel, on
       key: orderData.keyId,
       amount: orderData.amountPaise,
       currency: orderData.currency || 'INR',
-      name: 'நடராஜன் பூக்கடை | Natarajan Pookkadai',
+      name: 'நடராஜன் பூக்கடை',
       description: `Flower Booking ${orderData.bookingId}`,
       image: '/images/icon-192.png',
       order_id: orderData.razorpayOrderId,
@@ -33,19 +33,29 @@ export async function launchRazorpayPayment(bookingId, { onSuccess, onCancel, on
         email: orderData.email || '',
         contact: orderData.phone || '',
       },
+      // ONLY allow UPI (Google Pay / PhonePe / UPI ID / QR) — NO Cards, NO NetBanking, NO Wallets
+      method: {
+        upi: true,
+        card: false,
+        netbanking: false,
+        wallet: false,
+        emi: false,
+        paylater: false,
+      },
       config: {
         display: {
           blocks: {
-            upi_block: {
-              name: 'Pay via UPI (Google Pay / PhonePe / Paytm)',
-              instruments: [{ method: 'upi' }],
-            },
-            other_block: {
-              name: 'Cards / NetBanking / Wallets',
-              instruments: [{ method: 'card' }, { method: 'netbanking' }, { method: 'wallet' }],
+            upi_only: {
+              name: 'Pay via UPI (Google Pay / PhonePe)',
+              instruments: [
+                {
+                  method: 'upi',
+                  apps: ['google_pay', 'phonepe'],
+                },
+              ],
             },
           },
-          sequence: ['block.upi_block', 'block.other_block'],
+          sequence: ['block.upi_only'],
           preferences: { show_default_blocks: false },
         },
       },
@@ -75,9 +85,12 @@ export async function launchRazorpayPayment(bookingId, { onSuccess, onCancel, on
     };
 
     const rzp = new window.Razorpay(options);
-    rzp.on('payment.failed', async () => {
+    rzp.on('payment.failed', async (err) => {
       await api.post('/payments/mark-failed', { bookingId: orderData.bookingId }).catch(() => {});
-      reject(new Error('Payment failed or declined. You can retry anytime from Track Order.'));
+      const desc =
+        err?.error?.description ||
+        'Payment failed or UPI is not enabled yet in your Razorpay Dashboard.';
+      reject(new Error(desc));
     });
     rzp.open();
   });

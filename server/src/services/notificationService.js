@@ -55,6 +55,125 @@ async function getOwnerContact() {
 
 async function sendEmail({ to, subject, text, html, bookingId, orderId, type, recipientRole }) {
   const mode = (process.env.NOTIFICATION_MODE || 'simulation').toLowerCase();
+  const finalHtml =
+    html || `<pre style="font-family:sans-serif;white-space:pre-wrap;">${text}</pre>`;
+
+  // 1) Brevo HTTPS Email API (FREE 300/day, works on Render Free port 443!)
+  const brevoKey = (process.env.BREVO_API_KEY || '').trim();
+  if (mode === 'live' && brevoKey && to) {
+    try {
+      const senderEmail =
+        process.env.BREVO_SENDER_EMAIL || process.env.EMAIL_USER || 'owner@natarajanpookkadai.in';
+      const senderName = process.env.BREVO_SENDER_NAME || 'Natarajan Pookkadai';
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': brevoKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: senderName, email: senderEmail },
+          to: [{ email: to }],
+          subject,
+          htmlContent: finalHtml,
+          textContent: text,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || `Brevo HTTP ${res.status}`);
+      }
+      await NotificationLog.create({
+        bookingId: bookingId || 'SYSTEM',
+        orderId,
+        type,
+        channel: 'email',
+        recipient: to,
+        recipientRole: recipientRole || 'owner',
+        subject,
+        message: text,
+        mode: 'live',
+        status: 'sent',
+      });
+      console.log(`📧 [EMAIL SENT via Brevo] -> ${to} | ${subject}`);
+      return { ok: true, mode: 'live', channel: 'email' };
+    } catch (err) {
+      await NotificationLog.create({
+        bookingId: bookingId || 'SYSTEM',
+        orderId,
+        type,
+        channel: 'email',
+        recipient: to,
+        recipientRole: recipientRole || 'owner',
+        subject,
+        message: text,
+        mode: 'live',
+        status: 'failed',
+        error: err.message,
+      });
+      console.error(`❌ [BREVO EMAIL FAILED] -> ${to}:`, err.message);
+      return { ok: false, mode: 'live', channel: 'email', error: err.message };
+    }
+  }
+
+  // 2) Resend HTTPS Email API (FREE 100/day, works on Render Free port 443!)
+  const resendKey = (process.env.RESEND_API_KEY || '').trim();
+  if (mode === 'live' && resendKey && to) {
+    try {
+      const fromAddr = process.env.RESEND_FROM || 'Natarajan Pookkadai <onboarding@resend.dev>';
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: fromAddr,
+          to: [to],
+          subject,
+          html: finalHtml,
+          text,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || `Resend HTTP ${res.status}`);
+      }
+      await NotificationLog.create({
+        bookingId: bookingId || 'SYSTEM',
+        orderId,
+        type,
+        channel: 'email',
+        recipient: to,
+        recipientRole: recipientRole || 'owner',
+        subject,
+        message: text,
+        mode: 'live',
+        status: 'sent',
+      });
+      console.log(`📧 [EMAIL SENT via Resend] -> ${to} | ${subject}`);
+      return { ok: true, mode: 'live', channel: 'email' };
+    } catch (err) {
+      await NotificationLog.create({
+        bookingId: bookingId || 'SYSTEM',
+        orderId,
+        type,
+        channel: 'email',
+        recipient: to,
+        recipientRole: recipientRole || 'owner',
+        subject,
+        message: text,
+        mode: 'live',
+        status: 'failed',
+        error: err.message,
+      });
+      console.error(`❌ [RESEND EMAIL FAILED] -> ${to}:`, err.message);
+      return { ok: false, mode: 'live', channel: 'email', error: err.message };
+    }
+  }
+
+  // 3) Gmail / Generic SMTP fallback (works locally; Render Free blocks outbound SMTP ports!)
   const transporter = mode === 'live' ? getTransporter() : null;
 
   if (mode === 'live' && transporter && to) {
@@ -64,7 +183,7 @@ async function sendEmail({ to, subject, text, html, bookingId, orderId, type, re
         to,
         subject,
         text,
-        html: html || `<pre style="font-family:sans-serif;white-space:pre-wrap;">${text}</pre>`,
+        html: finalHtml,
       });
       await NotificationLog.create({
         bookingId: bookingId || 'SYSTEM',
