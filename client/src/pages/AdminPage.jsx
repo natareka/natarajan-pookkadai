@@ -14,8 +14,10 @@ import {
   Tag,
   Settings,
   PackageCheck,
+  Smartphone,
 } from 'lucide-react';
 import api from '../services/api';
+import { launchRazorpayPayment } from '../services/payment';
 import CirclePhotoFrame from '../components/CirclePhotoFrame';
 import { SERVICES_CATALOG } from '../data/tamilNaduDistricts';
 
@@ -414,15 +416,55 @@ export default function AdminPage({ onSettingsUpdate, onDataRefresh }) {
                       </div>
                     </td>
                     <td className="p-3">
-                      <select
-                        value={o.status}
-                        onChange={(e) => updateOrderStatus(o._id, e.target.value)}
-                        className="px-2 py-1 rounded-lg border-2 border-amber-300 font-bold bg-white"
-                      >
-                        {STATUS_OPTIONS.map((st) => (
-                          <option key={st} value={st}>{st}</option>
-                        ))}
-                      </select>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <select
+                          value={o.status}
+                          onChange={(e) => updateOrderStatus(o._id, e.target.value)}
+                          className="px-2 py-1 rounded-lg border-2 border-amber-300 font-bold bg-white"
+                        >
+                          {STATUS_OPTIONS.map((st) => (
+                            <option key={st} value={st}>{st}</option>
+                          ))}
+                        </select>
+                        {o.paymentStatus !== 'Paid' && o.status !== 'Cancelled' && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await launchRazorpayPayment(o.bookingId, {
+                                  upiPhone: o.phone,
+                                  onSuccess: () => {
+                                    alert(`Payment received for ${o.bookingId}! ✅`);
+                                    loadAll();
+                                  },
+                                  onSimulation: async (simData) => {
+                                    if (
+                                      window.confirm(
+                                        `Razorpay keys not set. Mark ${o.bookingId} (₹${o.budgetAmount}) as Paid via UPI (test)?`
+                                      )
+                                    ) {
+                                      await api.post('/payments/verify', {
+                                        bookingId: simData.bookingId,
+                                        razorpay_order_id: simData.razorpayOrderId,
+                                        razorpay_payment_id: `pay_sim_${Date.now()}`,
+                                        simulated: true,
+                                      });
+                                      loadAll();
+                                    }
+                                  },
+                                });
+                              } catch (err) {
+                                alert(err.response?.data?.error || err.message);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold text-[11px] flex items-center gap-1 shadow-sm whitespace-nowrap"
+                            title="Pay or Re-Pay pending order"
+                          >
+                            <Smartphone className="w-3 h-3" />
+                            Pay / Re-Pay
+                          </button>
+                        )}
+                      </div>
                     </td>
                     <td className="p-3">
                       <button

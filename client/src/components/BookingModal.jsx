@@ -40,6 +40,9 @@ export default function BookingModal({
     offerCode: defaultOfferCode || '',
     notes: '',
     paymentMethod: 'RAZORPAY_UPI',
+    upiApp: 'Google Pay (GPay)',
+    upiId: '',
+    upiPhone: '',
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -91,8 +94,11 @@ export default function BookingModal({
         return;
       }
 
-      // Online Payment via Razorpay (UPI: GPay, PhonePe, Paytm, Cards, NetBanking)
+      // Online Payment via Razorpay (UPI: GPay, PhonePe)
       await launchRazorpayPayment(order.bookingId, {
+        upiApp: form.upiApp,
+        upiId: form.upiId,
+        upiPhone: form.upiPhone || form.phone,
         onSuccess: (paidOrder) => {
           setCreatedOrder(paidOrder);
           if (onSuccess) onSuccess(paidOrder);
@@ -487,6 +493,66 @@ export default function BookingModal({
                     </div>
                   </button>
                 </div>
+
+                {/* Interactive UPI App & Phone/UPI ID Input Panel */}
+                {form.paymentMethod === 'RAZORPAY_UPI' && (
+                  <div className="p-4 rounded-2xl bg-purple-50/80 border-2 border-purple-200 space-y-3">
+                    <div className="text-xs font-extrabold text-purple-950">
+                      {lang === 'ta'
+                        ? 'உங்கள் UPI ஆப்பை தேர்ந்தெடுக்கவும் & எண் / UPI ID உள்ளிடவும்:'
+                        : 'Select your UPI App & enter Mobile Number / UPI ID:'}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {['Google Pay (GPay)', 'PhonePe'].map((app) => (
+                        <button
+                          key={app}
+                          type="button"
+                          onClick={() => setForm({ ...form, upiApp: app })}
+                          className={`py-2.5 px-3 rounded-xl text-xs font-extrabold border-2 transition ${
+                            form.upiApp === app
+                              ? app.includes('GPay')
+                                ? 'bg-blue-600 text-white border-blue-700 shadow'
+                                : 'bg-purple-700 text-white border-purple-800 shadow'
+                              : 'bg-white text-gray-800 border-purple-200 hover:border-purple-400'
+                          }`}
+                        >
+                          {app === 'Google Pay (GPay)' ? '💙 Google Pay (GPay)' : '💜 PhonePe'}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-purple-950 mb-1">
+                          {lang === 'ta'
+                            ? `${form.upiApp} மொபைல் எண்`
+                            : `${form.upiApp} Mobile Number`}
+                        </label>
+                        <input
+                          type="tel"
+                          value={form.upiPhone || form.phone}
+                          onChange={(e) => setForm({ ...form, upiPhone: e.target.value })}
+                          placeholder="9876543210"
+                          className="w-full px-3 py-2 rounded-xl border-2 border-purple-200 focus:border-purple-600 outline-none bg-white text-sm font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-purple-950 mb-1">
+                          {lang === 'ta' ? 'UPI ID (விருப்பமானது)' : 'UPI ID (optional)'}
+                        </label>
+                        <input
+                          value={form.upiId}
+                          onChange={(e) => setForm({ ...form, upiId: e.target.value.trim() })}
+                          placeholder={
+                            form.upiApp.includes('GPay')
+                              ? 'yourname@okaxis'
+                              : '9876543210@ybl'
+                          }
+                          className="w-full px-3 py-2 rounded-xl border-2 border-purple-200 focus:border-purple-600 outline-none bg-white text-sm"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Price Summary */}
