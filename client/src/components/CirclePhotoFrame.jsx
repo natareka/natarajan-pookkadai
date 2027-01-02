@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Camera, Loader2 } from 'lucide-react';
 import api, { getMediaUrl } from '../services/api';
+import { compressImageFile } from '../utils/compressImage';
 
 export default function CirclePhotoFrame({
   member,
@@ -32,8 +33,13 @@ export default function CirclePhotoFrame({
     if (!file) return;
     setUploading(true);
     try {
+      const compressed = await compressImageFile(file, {
+        maxWidth: 600,
+        maxHeight: 600,
+        quality: 0.84,
+      });
       const fd = new FormData();
-      fd.append('photo', file);
+      fd.append('photo', compressed);
       const { data } = await api.post(`/settings/family-photo/${member.key}`, fd, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });

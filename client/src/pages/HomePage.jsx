@@ -17,7 +17,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { HeroCarousel, MultiImageCarousel } from '../components/MultiCarousel';
 import { SERVICES_CATALOG } from '../data/tamilNaduDistricts';
 
-export default function HomePage({ offers, reviews, settings, onBookService, onTrack, onOpenInstall }) {
+export default function HomePage({ offers, reviews, settings, galleryPhotos = [], onBookService, onTrack, onOpenInstall }) {
   const { lang, t } = useLanguage();
 
   const stats = [
@@ -61,7 +61,7 @@ export default function HomePage({ offers, reviews, settings, onBookService, onT
 
       {/* 3. Multi-Image Auto-Sliding Carousel */}
       <div className="mt-10">
-        <MultiImageCarousel onBookService={onBookService} />
+        <MultiImageCarousel galleryPhotos={galleryPhotos} onBookService={onBookService} />
       </div>
 
       {/* 4. All Services Grid */}

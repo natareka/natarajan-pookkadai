@@ -19,6 +19,7 @@ function AppShell() {
   const [reviews, setReviews] = useState([]);
   const [averageRating, setAverageRating] = useState(5.0);
   const [settings, setSettings] = useState(null);
+  const [galleryPhotos, setGalleryPhotos] = useState([]);
 
   const [bookingOpen, setBookingOpen] = useState(false);
   const [defaultService, setDefaultService] = useState('marriage_decor');
@@ -29,15 +30,17 @@ function AppShell() {
 
   const loadPublicData = useCallback(async () => {
     try {
-      const [offRes, revRes, setRes] = await Promise.all([
+      const [offRes, revRes, setRes, galRes] = await Promise.all([
         api.get('/offers'),
         api.get('/reviews'),
         api.get('/settings'),
+        api.get('/gallery'),
       ]);
       setOffers(offRes.data.offers || []);
       setReviews(revRes.data.reviews || []);
       setAverageRating(revRes.data.averageRating || 5.0);
       setSettings(setRes.data.settings || null);
+      setGalleryPhotos(galRes.data.photos || []);
     } catch {
       // Backend may not be running yet; UI stays gorgeous with built-in catalog fallbacks
     }
@@ -91,6 +94,7 @@ function AppShell() {
                 offers={offers}
                 reviews={reviews}
                 settings={settings}
+                galleryPhotos={galleryPhotos}
                 onBookService={openBooking}
                 onTrack={goToTrack}
                 onOpenInstall={() => setInstallOpen(true)}

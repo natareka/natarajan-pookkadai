@@ -2,6 +2,7 @@ const express = require('express');
 const ShopSetting = require('../models/ShopSetting');
 const { protectAdmin } = require('../middleware/auth');
 const upload = require('../middleware/upload');
+const { uploadImage } = require('../services/storageService');
 
 const router = express.Router();
 
@@ -135,9 +136,9 @@ router.put('/', protectAdmin, async (req, res) => {
   }
 });
 
-// POST /api/settings/family-photo/:memberKey (Upload circular portrait photo)
-// Allowed for About page quick upload OR Admin panel upload
-router.post('/family-photo/:memberKey', upload.single('photo'), async (req, res) => {
+// POST /api/settings/family-photo/:memberKey (Upload permanent circular portrait photo!)
+// Uses Cloudinary CDN when configured, otherwise permanent MongoDB storage (survives Render restarts!)
+router.post('/family-photo/:memberKey', upload.memory.single('photo'), async (req, res) => {
   try {
     const memberKey = req.params.memberKey;
     if (!['natarajan', 'rajkumar', 'tamildeva'].includes(memberKey)) {
@@ -147,8 +148,14 @@ router.post('/family-photo/:memberKey', upload.single('photo'), async (req, res)
       return res.status(400).json({ error: 'Please select an image file' });
     }
 
+    const uploaded = await uploadImage({
+      buffer: req.file.buffer,
+      mimetype: req.file.mimetype,
+      folder: 'natarajan-pookkadai/family',
+    });
+
     const settings = await getOrCreateSettings();
-    const photoUrl = `/uploads/${req.file.filename}`;
+    const photoUrl = uploaded.url;
     const idx = settings.familyMembers.findIndex((m) => m.key === memberKey);
     if (idx >= 0) {
       settings.familyMembers[idx].photoUrl = photoUrl;
@@ -156,7 +163,12 @@ router.post('/family-photo/:memberKey', upload.single('photo'), async (req, res)
       await settings.save();
     }
 
-    res.json({ message: 'Photo uploaded successfully!', photoUrl, settings });
+    res.json({
+      message: `Photo uploaded permanently via ${uploaded.provider}!`,
+      provider: uploaded.provider,
+      photoUrl,
+      settings,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

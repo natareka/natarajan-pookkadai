@@ -15,8 +15,10 @@ import {
   Settings,
   PackageCheck,
   Smartphone,
+  ImagePlus,
 } from 'lucide-react';
-import api from '../services/api';
+import api, { getMediaUrl } from '../services/api';
+import { compressImageFile } from '../utils/compressImage';
 import RazorpayUpiModal from '../components/RazorpayUpiModal';
 import CirclePhotoFrame from '../components/CirclePhotoFrame';
 import { SERVICES_CATALOG } from '../data/tamilNaduDistricts';
@@ -65,16 +67,28 @@ export default function AdminPage({ onSettingsUpdate, onDataRefresh }) {
   });
   const [busyMsg, setBusyMsg] = useState('');
   const [payingOrder, setPayingOrder] = useState(null);
+  const [gallery, setGallery] = useState([]);
+  const [storageMode, setStorageMode] = useState('mongodb');
+  const [galleryForm, setGalleryForm] = useState({
+    titleEn: '',
+    titleTa: '',
+    serviceType: 'marriage_decor',
+    priceLabel: '',
+  });
+  const [galleryFile, setGalleryFile] = useState(null);
+  const [galleryPreview, setGalleryPreview] = useState('');
+  const [galleryUploading, setGalleryUploading] = useState(false);
 
   const loadAll = useCallback(async () => {
     if (!token) return;
     try {
-      const [ordRes, notRes, revRes, offRes, setRes] = await Promise.all([
+      const [ordRes, notRes, revRes, offRes, setRes, galRes] = await Promise.all([
         api.get(`/orders?status=${statusFilter}&search=${encodeURIComponent(search)}`),
         api.get('/notifications/logs'),
         api.get('/reviews?all=true'),
         api.get('/offers?all=true'),
         api.get('/settings'),
+        api.get('/gallery?all=true'),
       ]);
       setOrders(ordRes.data.orders || []);
       setSummary(ordRes.data.summary || {});
@@ -82,6 +96,8 @@ export default function AdminPage({ onSettingsUpdate, onDataRefresh }) {
       setReviews(revRes.data.reviews || []);
       setOffers(offRes.data.offers || []);
       setSettings(setRes.data.settings || null);
+      setGallery(galRes.data.photos || []);
+      setStorageMode(galRes.data.storageMode || 'mongodb');
     } catch (err) {
       if (err.response?.status === 401) {
         localStorage.removeItem('np_admin_token');
@@ -300,6 +316,7 @@ export default function AdminPage({ onSettingsUpdate, onDataRefresh }) {
           { id: 'automation', label: '3-2-1 SMS & Email Alerts', icon: BellRing },
           { id: 'reviews', label: 'Reviews', icon: Star },
           { id: 'offers', label: 'Offers', icon: Tag },
+          { id: 'gallery', label: 'Gallery Photos', icon: ImagePlus },
           { id: 'settings', label: 'Family Photos & Owner Settings', icon: Settings },
         ].map((t) => {
           const Icon = t.icon;
@@ -676,6 +693,189 @@ export default function AdminPage({ onSettingsUpdate, onDataRefresh }) {
                 </button>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: GALLERY PHOTO UPLOADER (Cloudinary / Permanent MongoDB!) */}
+      {tab === 'gallery' && (
+        <div className="space-y-6">
+          <div className="grid lg:grid-cols-3 gap-6 items-start">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!galleryFile) {
+                  alert('Please select a flower photo to upload!');
+                  return;
+                }
+                setGalleryUploading(true);
+                try {
+                  const compressed = await compressImageFile(galleryFile, {
+                    maxWidth: 1280,
+                    maxHeight: 960,
+                    quality: 0.82,
+                  });
+                  const fd = new FormData();
+                  fd.append('photo', compressed);
+                  fd.append('titleEn', galleryForm.titleEn);
+                  fd.append('titleTa', galleryForm.titleTa || galleryForm.titleEn);
+                  fd.append('serviceType', galleryForm.serviceType);
+                  fd.append('priceLabel', galleryForm.priceLabel);
+                  await api.post('/gallery', fd, {
+                    headers: { 'Content-Type': 'multipart/form-data' },
+                  });
+                  setGalleryForm({
+                    titleEn: '',
+                    titleTa: '',
+                    serviceType: 'marriage_decor',
+                    priceLabel: '',
+                  });
+                  setGalleryFile(null);
+                  setGalleryPreview('');
+                  await loadAll();
+                  if (onDataRefresh) onDataRefresh();
+                  alert('Flower photo uploaded permanently & added to Multi-Carousel! 🌸');
+                } catch (err) {
+                  alert(err.response?.data?.error || err.message || 'Upload failed');
+                } finally {
+                  setGalleryUploading(false);
+                }
+              }}
+              className="bg-white rounded-3xl shadow-lg border-2 border-amber-300 p-5 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-bold text-lg text-rose-950 flex items-center gap-2">
+                  <ImagePlus className="w-5 h-5 text-orange-600" /> Upload Flower Photo
+                </h3>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800">
+                  {storageMode === 'cloudinary' ? 'Cloudinary CDN ✅' : 'Permanent DB ✅'}
+                </span>
+              </div>
+              <p className="text-[11px] text-gray-500 leading-relaxed">
+                Upload real photos straight from your phone! They automatically appear at the front of the
+                Home <b>Multi-Carousel</b> and stay saved permanently even after Render restarts.
+              </p>
+
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  setGalleryFile(f);
+                  setGalleryPreview(URL.createObjectURL(f));
+                }}
+                className="w-full text-xs file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:bg-rose-700 file:text-white file:font-bold"
+              />
+
+              {galleryPreview && (
+                <img
+                  src={galleryPreview}
+                  alt="Preview"
+                  className="w-full h-40 object-cover rounded-2xl border-2 border-amber-200"
+                />
+              )}
+
+              <input
+                required
+                placeholder="Title in English (e.g. Madurai Wedding Stage)"
+                value={galleryForm.titleEn}
+                onChange={(e) => setGalleryForm({ ...galleryForm, titleEn: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border-2 border-amber-200 text-xs outline-none focus:border-orange-500"
+              />
+              <input
+                placeholder="Title in Tamil (e.g. மதுரை திருமண மேடை)"
+                value={galleryForm.titleTa}
+                onChange={(e) => setGalleryForm({ ...galleryForm, titleTa: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border-2 border-amber-200 text-xs outline-none focus:border-orange-500"
+              />
+              <select
+                value={galleryForm.serviceType}
+                onChange={(e) => setGalleryForm({ ...galleryForm, serviceType: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border-2 border-amber-200 text-xs bg-white font-semibold"
+              >
+                {SERVICES_CATALOG.map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {s.titleEn} / {s.titleTa}
+                  </option>
+                ))}
+              </select>
+              <input
+                placeholder="Price Label (optional, e.g. Starts ₹18,000)"
+                value={galleryForm.priceLabel}
+                onChange={(e) => setGalleryForm({ ...galleryForm, priceLabel: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border-2 border-amber-200 text-xs outline-none focus:border-orange-500"
+              />
+              <button
+                type="submit"
+                disabled={galleryUploading}
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-rose-700 to-orange-500 text-white font-extrabold text-xs shadow hover:scale-[1.01] transition disabled:opacity-60"
+              >
+                {galleryUploading ? 'Compressing & Uploading...' : 'Upload to Live Gallery'}
+              </button>
+            </form>
+
+            <div className="lg:col-span-2 grid sm:grid-cols-2 gap-4">
+              {gallery.map((g) => (
+                <div
+                  key={g._id}
+                  className="bg-white rounded-2xl overflow-hidden shadow-md border-2 border-amber-200 flex flex-col"
+                >
+                  <div className="relative h-44 bg-amber-50">
+                    <img
+                      src={getMediaUrl(g.imageUrl)}
+                      alt={g.titleEn}
+                      className="w-full h-full object-cover"
+                    />
+                    <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-black/60 text-white text-[10px] font-bold">
+                      {g.storageProvider}
+                    </span>
+                  </div>
+                  <div className="p-3.5 space-y-2 flex-1 flex flex-col justify-between">
+                    <div>
+                      <div className="font-bold text-sm text-rose-950">{g.titleEn}</div>
+                      {g.titleTa && <div className="text-xs text-gray-600">{g.titleTa}</div>}
+                      <div className="text-[11px] text-orange-700 font-semibold mt-0.5">
+                        {SERVICES_CATALOG.find((s) => s.key === g.serviceType)?.titleEn || g.serviceType}
+                        {g.priceLabel ? ` • ${g.priceLabel}` : ''}
+                      </div>
+                    </div>
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await api.patch(`/gallery/${g._id}/toggle`);
+                          await loadAll();
+                          if (onDataRefresh) onDataRefresh();
+                        }}
+                        className={`px-3 py-1 rounded-lg text-[11px] font-bold ${
+                          g.isActive ? 'bg-emerald-600 text-white' : 'bg-gray-300 text-gray-800'
+                        }`}
+                      >
+                        {g.isActive ? 'Visible' : 'Hidden'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!window.confirm('Delete this gallery photo permanently?')) return;
+                          await api.delete(`/gallery/${g._id}`);
+                          await loadAll();
+                          if (onDataRefresh) onDataRefresh();
+                        }}
+                        className="px-3 py-1 rounded-lg text-[11px] font-bold bg-rose-100 text-rose-700"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {gallery.length === 0 && (
+                <div className="sm:col-span-2 p-10 rounded-3xl bg-amber-50 border-2 border-dashed border-amber-300 text-center text-sm text-gray-500">
+                  No custom gallery photos uploaded yet. Use the form on the left to upload your real flower shop photos — they will appear immediately at the front of the Home Multi-Carousel!
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

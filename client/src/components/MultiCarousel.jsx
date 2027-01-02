@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Sparkles, ArrowRight } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { getMediaUrl } from '../services/api';
 import { HERO_SLIDES, SERVICES_CATALOG } from '../data/tamilNaduDistricts';
 
 export function HeroCarousel({ onBookService, onTrack, onOpenInstall }) {
@@ -115,12 +116,32 @@ export function HeroCarousel({ onBookService, onTrack, onOpenInstall }) {
 /**
  * Multi-card smooth horizontal sliding carousel showcasing ALL flower decoration categories simultaneously!
  */
-export function MultiImageCarousel({ onBookService }) {
+export function MultiImageCarousel({ galleryPhotos = [], onBookService }) {
   const { lang, t } = useLanguage();
   const scrollRef = useRef(null);
   const [paused, setPaused] = useState(false);
 
-  const items = [...SERVICES_CATALOG, ...SERVICES_CATALOG.slice(0, 4)];
+  // Merge newly uploaded Admin Gallery photos RIGHT AT THE FRONT of the carousel!
+  const uploadedCards = (galleryPhotos || []).map((g) => {
+    const baseSvc = SERVICES_CATALOG.find((s) => s.key === g.serviceType) || SERVICES_CATALOG[0];
+    return {
+      key: g.serviceType || 'marriage_decor',
+      id: g._id,
+      image: getMediaUrl(g.imageUrl),
+      titleEn: g.titleEn,
+      titleTa: g.titleTa || g.titleEn,
+      descEn: baseSvc.descEn,
+      descTa: baseSvc.descTa,
+      tagEn: 'New Work',
+      tagTa: 'புதிய வேலை',
+      priceLabelEn: g.priceLabel || baseSvc.priceLabelEn,
+      priceLabelTa: g.priceLabel || baseSvc.priceLabelTa,
+      accent: baseSvc.accent,
+    };
+  });
+
+  const combined = [...uploadedCards, ...SERVICES_CATALOG];
+  const items = combined.length > 0 ? [...combined, ...combined.slice(0, 4)] : SERVICES_CATALOG;
 
   useEffect(() => {
     if (paused) return;
